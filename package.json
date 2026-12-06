@@ -1,0 +1,139 @@
+{
+  "name": "webauthn-passkey",
+  "version": "1.0.0",
+  "description": "Class-based, framework-agnostic WebAuthn/Passkey library for any Node backend and any frontend (CJS, ESM, UMD, TypeScript)",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "module": "src/index.js",
+  "types": "src/index.d.ts",
+  "browser": "dist/frontend.umd.js",
+  "unpkg": "dist/frontend.umd.js",
+  "jsdelivr": "dist/frontend.umd.js",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js",
+      "require": "./src/index.js",
+      "default": "./src/index.js"
+    },
+    "./frontend": {
+      "types": "./src/frontend/WebAuthnClient.d.ts",
+      "import": "./dist/frontend.esm.js",
+      "require": "./dist/frontend.umd.js",
+      "default": "./dist/frontend.esm.js"
+    },
+    "./core": {
+      "types": "./src/core/Core.d.ts",
+      "import": "./src/core/Core.js",
+      "require": "./src/core/Core.js",
+      "default": "./src/core/Core.js"
+    },
+    "./errors": {
+      "types": "./src/errors/WebAuthnError.d.ts",
+      "import": "./src/errors/WebAuthnError.js",
+      "require": "./src/errors/WebAuthnError.js"
+    },
+    "./storage": {
+      "types": "./src/storage/StorageAdapter.d.ts",
+      "import": "./src/storage/StorageAdapter.js",
+      "require": "./src/storage/StorageAdapter.js"
+    },
+    "./adapters": {
+      "types": "./src/adapters/Adapter.d.ts",
+      "import": "./src/adapters/Adapter.js",
+      "require": "./src/adapters/Adapter.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+    "scripts": {
+      "build": "node build.js",
+      "build:frontend": "node build.js --frontend",
+      "build:backend": "node build.js --backend",
+      "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+      "prebuild": "npm run clean",
+      "test": "node --test \"test/unit/**/*.test.js\"",
+      "test:unit": "node --test \"test/unit/**/*.test.js\"",
+      "test:integration": "node --test \"test/integration/**/*.test.js\"",
+      "test:all": "node --test \"test/**/*.test.js\"",
+      "test:watch": "node --test --watch \"test/**/*.test.js\"",
+      "test:ci": "node --test --test-reporter=spec \"test/**/*.test.js\"",
+      "coverage": "node --test --experimental-test-coverage \"test/**/*.test.js\"",
+      "coverage:ci": "node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"test/**/*.test.js\"",
+      "lint": "node --check src/index.js && node --check src/WebAuthn.js",
+      "verify": "npm run lint && npm test && npm run build",
+      "prepublishOnly": "npm run verify && npm run test:integration",
+      "version": "npm run build && git add dist/",
+      "postversion": "git push && git push --tags"
+    },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "os": ["linux", "darwin", "win32"],
+  "cpu": ["x64", "arm64"],
+  "keywords": [
+    "webauthn",
+    "passkey",
+    "passkeys",
+    "fido2",
+    "authentication",
+    "auth",
+    "passwordless",
+    "biometric",
+    "secure-webauth",
+    "express",
+    "fastify",
+    "koa",
+    "hono",
+    "node",
+    "typescript",
+    "umd",
+    "cjs",
+    "esm",
+    "framework-agnostic",
+    "zero-dependencies"
+  ],
+  "author": {
+    "name": "Addo Constant",
+    "email": "constantaddo@gmail.com",
+    "url": "https://github.com/addocodes"
+  },
+  "contributors": [],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/addocodes/webauthn-passkey.git"
+  },
+  "bugs": {
+    "url": "https://github.com/addocodes/webauthn-passkey/issues",
+    "email": "bugs@example.com"
+  },
+  "homepage": "https://github.com/addocodes/webauthn-passkey#readme",
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/addocodes"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "sideEffects": false,
+  "devDependencies": {
+    "esbuild": "^0.20.0",
+    "typescript": "^5.3.0"
+  },
+  "peerDependencies": {},
+  "dependencies": {},
+  "optionalDependencies": {},
+  "bundledDependencies": false,
+  "directories": {
+    "src": "src",
+    "test": "test",
+    "example": "examples"
+  }
+}

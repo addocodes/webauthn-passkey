@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FAQ — webauthn-passkey</title>
+  <meta name="description" content="Frequently asked questions about webauthn-passkey.">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+</head>
+<body>
+  <header class="header">
+    <button class="menu-toggle" aria-label="Menu" type="button">☰</button>
+    <a href="index.html" class="header-brand"><span class="logo">WP</span> webauthn-passkey</a>
+    <nav class="header-nav">
+      <a href="getting-started.html">Get Started</a>
+      <a href="backend-api.html">API</a>
+      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
+    </nav>
+  </header>
+
+  <aside class="sidebar">
+    <h3>Getting Started</h3>
+    <ul>
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Quick Start</a></li>
+      <li><a href="installation.html">Installation</a></li>
+      <li><a href="core-concepts.html">Core Concepts</a></li>
+    </ul>
+    <h3>API Reference</h3>
+    <ul>
+      <li><a href="backend-api.html">Backend API</a></li>
+      <li><a href="frontend-api.html">Frontend API</a></li>
+      <li><a href="adapters.html">Adapters</a></li>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="errors.html">Errors</a></li>
+      <li><a href="core-module.html">Core Module</a></li>
+    </ul>
+    <h3>Guides</h3>
+    <ul>
+      <li><a href="security.html">Security</a></li>
+      <li><a href="deployment.html">Deployment</a></li>
+      <li><a href="testing.html">Testing</a></li>
+      <li><a href="typescript.html">TypeScript</a></li>
+    </ul>
+    <h3>Help</h3>
+    <ul>
+      <li><a href="migration.html">Migration</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="changelog.html">Changelog</a></li>
+    </ul>
+  </aside>
+
+  <main class="main">
+    <p class="breadcrumbs"><a href="index.html">Home</a><span>›</span>FAQ</p>
+
+    <h1>FAQ</h1>
+    <p class="lead">
+      Frequently asked questions about <code>webauthn-passkey</code>.
+    </p>
+
+    <h2 id="general">General</h2>
+
+    <h3>Is this production-ready?</h3>
+    <p>Yes — the verification logic follows the WebAuthn Level 2 spec, and the test suite covers every error path with real P-256 crypto. As with any auth library, test in your own environment and follow the <a href="security.html#checklist">security checklist</a> before going live.</p>
+
+    <h3>What Node.js versions are supported?</h3>
+    <p><strong>Node.js 18, 20, 22, and 24.</strong> The library uses <code>crypto.webcrypto</code> and native <code>node:test</code>, both available in Node 18+.</p>
+
+    <h3>Does it work in Deno or Bun?</h3>
+    <p>The core verification logic will work — it uses only <code>crypto</code>. However, the adapters target Node's <code>req</code>/<code>res</code>. For Deno/Bun, use the framework-agnostic <code>WebAuthn</code> class directly. Official Deno/Bun adapters are on the roadmap.</p>
+
+    <h3>Does it work in browsers?</h3>
+    <p>Only the <code>WebAuthnClient</code> (from <code>webauthn-passkey/frontend</code>). The verification logic is server-side only — browsers cannot verify WebAuthn signatures because they shouldn't have the public key stored.</p>
+
+    <h3>Can I use this with React Native?</h3>
+    <p><strong>No.</strong> React Native does not expose <code>navigator.credentials</code>. Use the platform's native APIs: <code>react-native-passkeys</code> (iOS/Android) or the native <code>ASAuthorization</code> / <code>Fido2ApiClient</code>.</p>
+
+    <h3>Is the package tree-shakeable?</h3>
+    <p>Yes — <code>"sideEffects": false</code> is set in <code>package.json</code>, and the frontend client is a separate entry point. Bundlers will only include what you import.</p>
+
+    <h2 id="crypto">Cryptography</h2>
+
+    <h3>Where are the private keys stored?</h3>
+    <p><strong>They never leave the authenticator.</strong> During registration, the hardware chip (Touch ID sensor, TPM, security key) generates a P-256 key pair. The private key stays in the secure enclave; only the public key is sent to your server.</p>
+
+    <h3>What algorithms are supported?</h3>
+    <table>
+      <thead><tr><th>Algorithm</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>ES256 (P-256 ECDSA)</td><td>✅ Default</td></tr>
+        <tr><td>RS256 (RSA)</td><td>🔜 Planned</td></tr>
+        <tr><td>ES384 (P-384)</td><td>🔜 Planned</td></tr>
+        <tr><td>EdDSA (Ed25519)</td><td>❌ Not supported (browsers rarely emit it)</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Can my server be breached?</h3>
+    <p>Yes — but the blast radius is <strong>far smaller</strong> than a password breach. An attacker would steal <strong>public keys</strong> (useless to them) and credential IDs (also useless without the corresponding private keys on the user's device).</p>
+
+    <h3>What about attestation?</h3>
+    <p>Not yet implemented. Attestation proves which authenticator model created a passkey — useful for enterprise policies (e.g., "only allow YubiKeys"). The library uses <code>attestation: 'none'</code>, which is what 99% of consumer apps want.</p>
+
+    <h2 id="ux">User experience</h2>
+
+    <h3>What happens if a user loses their device?</h3>
+    <p>Passkeys are synced to the cloud (iCloud Keychain, Google Password Manager) on most modern platforms — a new device usually finds them automatically.</p>
+    <p>For users who lose their device and don't have sync enabled, provide <strong>account recovery</strong>:</p>
+    <ul>
+      <li>Email magic link</li>
+      <li>Backup security key</li>
+      <li>Printed recovery codes</li>
+      <li>Support-mediated identity verification</li>
+    </ul>
+
+    <h3>Can a user register multiple passkeys?</h3>
+    <p><strong>Yes.</strong> <code>saveCredential()</code> appends rather than replaces. <code>generateLoginOptions()</code> lists all of them in <code>allowCredentials</code>, so the OS shows a picker.</p>
+
+    <h3>Can I use passkeys as a second factor alongside passwords?</h3>
+    <p><strong>Yes.</strong> Run your existing password flow first, then require a passkey assertion. Two options:</p>
+    <ul>
+      <li><strong>Passkey as 2FA:</strong> password + <code>auth.login()</code></li>
+      <li><strong>Passkey as primary with password fallback:</strong> show both options, let users choose</li>
+    </ul>
+
+    <h3>Can usernames have spaces?</h3>
+    <p><strong>Yes.</strong> WebAuthn accepts any UTF-8 string. <code>'Liora Addo'</code>, <code>'José García'</code>, <code>'张伟'</code> all work. Best practice for production: use a stable unique ID (email/UUID) as <code>username</code> and pass the display name as <code>displayName</code>.</p>
+
+    <h3>Do users need to enter a username?</h3>
+    <p>No — you can support <strong>usernameless login</strong> (discoverable credentials). Pass an empty <code>allowCredentials</code> to <code>generateLoginOptions()</code> and use the returned <code>userHandle</code> to identify the user. This requires <code>residentKey: 'required'</code> during registration.</p>
+
+    <h3>Does it work on mobile?</h3>
+    <p><strong>Yes.</strong> All modern mobile browsers support WebAuthn. iOS and Android show native biometric prompts. Cross-device authentication (scan QR with phone) works out of the box.</p>
+
+    <h2 id="config">Configuration</h2>
+
+    <h3>What's the difference between <code>rpId</code>, <code>rpName</code>, and <code>origin</code>?</h3>
+    <table>
+      <thead><tr><th>Field</th><th>Example</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>rpId</code></td><td><code>example.com</code></td><td>Registrable domain — binds credentials</td></tr>
+        <tr><td><code>rpName</code></td><td><code>My App</code></td><td>Human-readable name shown in prompts</td></tr>
+        <tr><td><code>origin</code></td><td><code>https://app.example.com</code></td><td>Full origin — verified against <code>clientDataJSON</code></td></tr>
+      </tbody>
+    </table>
+
+    <h3>Can I support multiple origins?</h3>
+    <p><strong>Yes.</strong> Pass an array:</p>
+    <pre><code>new WebAuthn({
+  rpName: 'My App',
+  rpId: 'example.com',
+  origin: [
+    'http://localhost:3000',
+    'https://staging.example.com',
+    'https://example.com',
+  ],
+  storage,
+});</code></pre>
+
+    <h3>How long should challenges live?</h3>
+    <p><strong>60–120 seconds</strong> is standard. Longer increases the window for races; shorter frustrates slow users. The default is 60s.</p>
+
+    <h3>Can I change <code>rpId</code> after users have registered?</h3>
+    <p><strong>No.</strong> Changing <code>rpId</code> invalidates every existing passkey. If you must migrate:</p>
+    <ol>
+      <li>Keep the old <code>rpId</code> working</li>
+      <li>Add the new one alongside</li>
+      <li>Prompt users to re-register on their next login</li>
+      <li>Remove the old one after the grace period</li>
+    </ol>
+
+    <h2 id="integration">Integration</h2>
+
+    <h3>Does it work with Server-Side Rendering (SSR)?</h3>
+    <p>The <code>WebAuthnClient</code> uses browser globals (<code>window</code>, <code>navigator</code>, <code>atob</code>, <code>btoa</code>). Guard it in Next.js/Nuxt:</p>
+    <pre><code>'use client';   // Next.js
+// or
+if (process.client) { /* Nuxt */ }</code></pre>
+
+    <h3>Can I use it with MongoDB / Prisma / Redis?</h3>
+    <p><strong>Yes.</strong> Extend <code>StorageAdapter</code> — see the <a href="storage.html">Storage guide</a> for complete examples.</p>
+
+    <h3>Does it work in serverless (Vercel, Lambda, Cloudflare)?</h3>
+    <p><strong>Yes.</strong> The <code>WebAuthn</code> class is stateless — all state lives in your storage backend. See the <a href="deployment.html">Deployment guide</a>.</p>
+
+    <h3>How do I handle sessions?</h3>
+    <p>The library deliberately doesn't manage sessions. After <code>verifyLogin()</code> succeeds, create a session using your existing framework:</p>
+    <pre><code>// Express
+req.session.username = result.username;
+
+// NextAuth
+await signIn('passkey', { username: result.username });
+
+// Custom JWT
+res.json({ token: jwt.sign({ username: result.username }, SECRET) });</code></pre>
+
+    <h3>Can I use this with an existing password system?</h3>
+    <p><strong>Yes.</strong> Store passkeys and passwords side by side:</p>
+    <ul>
+      <li>Users with passkeys → show passkey login</li>
+      <li>Users without → show password</li>
+      <li>Offer "Add a passkey" to users who have passwords</li>
+    </ul>
+
+    <h2 id="limitations">Limitations</h2>
+
+    <h3>Is the frontend client framework-specific?</h3>
+    <p><strong>No.</strong> <code>WebAuthnClient</code> has zero framework imports. It uses only <code>fetch</code>, <code>atob</code>/<code>btoa</code>, and <code>navigator.credentials</code>.</p>
+
+    <h3>Why doesn't the library manage sessions?</h3>
+    <p>Session management is highly application-specific. Tying it to the library would force opinions about cookies vs. JWTs, refresh tokens, CSRF protection, etc. Instead, the library returns <code>{ verified: true, username }</code> — you wire it into whatever session system you already have.</p>
+
+    <h3>Are there size limits?</h3>
+    <p>No practical limits. Registration responses are ~1–3 KB. Login responses are ~500 bytes. Challenges are 32 bytes → 43 base64url chars.</p>
+
+    <h3>Does it support passwordless email / magic links?</h3>
+    <p>No — that's a different mechanism. This library is specifically for WebAuthn passkeys. Combine with <code>nodemailer</code> or <code>resend</code> for magic-link fallback.</p>
+
+    <h2 id="comparison">Comparison</h2>
+
+    <h3>How does it compare to <code>@simplewebauthn</code>?</h3>
+    <table>
+      <thead><tr><th>Feature</th><th>webauthn-passkey</th><th>@simplewebauthn</th></tr></thead>
+      <tbody>
+        <tr><td>Zero runtime deps</td><td>✅</td><td>❌</td></tr>
+        <tr><td>Class-based API</td><td>✅</td><td>❌ (functions)</td></tr>
+        <tr><td>HTTP adapters built-in</td><td>✅</td><td>❌</td></tr>
+        <tr><td>Storage abstraction</td><td>✅</td><td>⚠️ (helpers)</td></tr>
+        <tr><td>CJS + ESM + UMD</td><td>✅</td><td>⚠️ partial</td></tr>
+        <tr><td>Attestation support</td><td>🔜</td><td>✅</td></tr>
+        <tr><td>Age/maturity</td><td>New</td><td>Mature</td></tr>
+      </tbody>
+    </table>
+
+    <h3>How does it compare to <code>fido2-lib</code>?</h3>
+    <p><code>fido2-lib</code> is backend-only and function-based. <code>webauthn-passkey</code> ships both halves (backend + frontend), uses classes, and bundles HTTP adapters. For pure attestation-heavy enterprise use cases, <code>fido2-lib</code> is more complete.</p>
+
+    <h2 id="more">More questions?</h2>
+    <ul>
+      <li><a href="https://github.com/addocodes/webauthn-passkey/issues">Open an issue on GitHub</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting guide</a></li>
+      <li><a href="errors.html">Error code reference</a></li>
+    </ul>
+
+    <footer class="footer">
+      <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+    </footer>
+  </main>
+
+  <script src="./assets/script.js"></script>
+  <script src="./assets/search.js"></script>
+</body>
+</html>

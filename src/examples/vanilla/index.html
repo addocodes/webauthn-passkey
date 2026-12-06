@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>webauthn-passkey demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 3rem auto; padding: 0 1rem; }
+    input, button { padding: .5rem .75rem; font-size: 1rem; }
+    input { width: 100%; margin-bottom: .5rem; box-sizing: border-box; }
+    button { background: #0969da; color: white; border: none; border-radius: 6px; cursor: pointer; }
+    button:hover { background: #0550ae; }
+    .card { border: 1px solid #d0d7de; border-radius: 8px; padding: 1.5rem; margin-bottom: 1rem; }
+    .status { margin-top: .75rem; font-size: .9rem; }
+    .success { color: #1a7f37; }
+    .error { color: #cf222e; }
+  </style>
+</head>
+<body>
+  <h1>webauthn-passkey</h1>
+
+  <div class="card">
+    <h2>Register</h2>
+    <input id="reg-user" value="Liora Addo" placeholder="Username">
+    <button id="btn-register">Create Passkey</button>
+    <div id="reg-status" class="status"></div>
+  </div>
+
+  <div class="card">
+    <h2>Login</h2>
+    <input id="login-user" value="Liora Addo" placeholder="Username">
+    <button id="btn-login">Login</button>
+    <div id="login-status" class="status"></div>
+  </div>
+
+  <script src="../../dist/frontend.umd.js"></script>
+  <script>
+    const auth = new WebAuthnPasskey.WebAuthnClient({
+      endpoints: {
+        registerOptions: (u) => `/api/register/options?username=${encodeURIComponent(u)}`,
+        registerVerify: () => '/api/register/verify',
+        loginOptions: (u) => `/api/login/options?username=${encodeURIComponent(u)}`,
+        loginVerify: () => '/api/login/verify',
+      },
+    });
+
+    const regStatus = document.getElementById('reg-status');
+    const loginStatus = document.getElementById('login-status');
+
+    document.getElementById('btn-register').addEventListener('click', async () => {
+      regStatus.className = 'status';
+      regStatus.textContent = 'Waiting for authenticator…';
+      try {
+        await auth.register(document.getElementById('reg-user').value);
+        regStatus.className = 'status success';
+        regStatus.textContent = '✅ Registered!';
+      } catch (e) {
+        regStatus.className = 'status error';
+        regStatus.textContent = '❌ ' + e.message;
+      }
+    });
+
+    document.getElementById('btn-login').addEventListener('click', async () => {
+      loginStatus.className = 'status';
+      loginStatus.textContent = 'Waiting for authenticator…';
+      try {
+        const r = await auth.login(document.getElementById('login-user').value);
+        loginStatus.className = 'status success';
+        loginStatus.textContent = '✅ Welcome back, ' + r.username + '!';
+      } catch (e) {
+        loginStatus.className = 'status error';
+        loginStatus.textContent = '❌ ' + e.message;
+      }
+    });
+  </script>
+</body>
+</html>

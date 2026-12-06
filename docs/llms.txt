@@ -1,0 +1,44 @@
+# webauthn-passkey
+
+> Class-based, framework-agnostic WebAuthn/Passkey library for Node.js backends and browser frontends. Zero runtime dependencies. CJS, ESM, UMD, and TypeScript.
+
+webauthn-passkey is a passkey authentication library for Node.js (>= 18) and any modern browser. It verifies WebAuthn Level 2/3 responses using only Node's built-in `crypto` module. The library exposes:
+
+- A backend orchestrator class (`WebAuthn`) for registration + login verification
+- A browser-side client class (`WebAuthnClient`) for any frontend framework
+- Five HTTP framework adapters: Express, Fastify, Koa, Hono, raw Node
+- A storage adapter abstract class (`StorageAdapter`) with an in-memory reference implementation
+- A static `Core` façade exposing low-level primitives (base64url, CBOR, COSE, AuthData, signature verification)
+
+## Package
+
+- npm: `webauthn-passkey`
+- Main import (CJS/ESM): `require('webauthn-passkey')` / `import { WebAuthn } from 'webauthn-passkey'`
+- Frontend import (ESM): `import { WebAuthnClient } from 'webauthn-passkey/frontend'`
+- UMD global: `window.WebAuthnPasskey.WebAuthnClient`
+- Subpaths: `/core`, `/errors`, `/storage`, `/adapters`
+
+## Requirements
+
+- Node.js >= 18.0.0
+- Browser: Chrome 108+, Safari 16+, Edge 108+, Firefox 119+
+- Secure context: HTTPS in production, `http://localhost` in development
+
+## Quick start (backend, Express)
+
+```js
+const express = require('express');
+const { WebAuthn, MemoryStorage, ExpressAdapter } = require('webauthn-passkey');
+
+const app = express();
+app.use(express.json());
+
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+app.use('/api', new ExpressAdapter(wa).router(express));
+app.listen(3000);

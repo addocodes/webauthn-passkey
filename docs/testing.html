@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Testing — webauthn-passkey</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+</head>
+<body>
+  <header class="header">
+    <button class="menu-toggle" type="button">☰</button>
+    <a href="index.html" class="header-brand"><span class="logo">WP</span> webauthn-passkey</a>
+    <nav class="header-nav"><a href="getting-started.html">Get Started</a><a href="backend-api.html">API</a><a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></nav>
+  </header>
+  <aside class="sidebar">
+    <h3>Getting Started</h3>
+    <ul><li><a href="index.html">Overview</a></li><li><a href="getting-started.html">Quick Start</a></li><li><a href="installation.html">Installation</a></li><li><a href="core-concepts.html">Core Concepts</a></li></ul>
+    <h3>API Reference</h3>
+    <ul><li><a href="backend-api.html">Backend API</a></li><li><a href="frontend-api.html">Frontend API</a></li><li><a href="adapters.html">Adapters</a></li><li><a href="storage.html">Storage</a></li><li><a href="errors.html">Errors</a></li><li><a href="core-module.html">Core Module</a></li></ul>
+    <h3>Guides</h3>
+    <ul><li><a href="security.html">Security</a></li><li><a href="deployment.html">Deployment</a></li><li><a href="testing.html">Testing</a></li><li><a href="typescript.html">TypeScript</a></li></ul>
+    <h3>Help</h3>
+    <ul><li><a href="migration.html">Migration</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="faq.html">FAQ</a></li><li><a href="changelog.html">Changelog</a></li></ul>
+  </aside>
+  <main class="main">
+    <p class="breadcrumbs"><a href="index.html">Home</a><span>›</span>Testing</p>
+    <h1>Testing</h1>
+    <p class="lead">How to unit-test, integration-test, and E2E-test passkey flows in your app.</p>
+
+    <h2 id="run-tests">Running the library's tests</h2>
+<pre><code>npm test                    # unit tests
+npm run test:integration    # real HTTP E2E
+npm run test:all            # everything
+npm run coverage            # coverage report</code></pre>
+
+    <h2 id="virtual-authenticator">Virtual authenticator (best practice)</h2>
+    <p>Chrome and Edge DevTools expose the <code>WebAuthn</code> domain — a virtual authenticator that lets you script registration/login in tests.</p>
+<pre><code>const { chromium } = require('playwright');
+
+const browser = await chromium.launch();
+const page = await browser.newPage();
+const client = await page.context().newCDPSession(page);
+
+await client.send('WebAuthn.enable');
+const { authenticatorId } = await client.send('WebAuthn.addVirtualAuthenticator', {
+  options: {
+    protocol: 'ctap2',
+    transport: 'internal',
+    hasResidentKey: true,
+    hasUserVerification: true,
+    isUserVerified: true,
+  },
+});
+
+// Now passkey flows work headlessly
+await page.goto('http://localhost:3000');
+await page.fill('#username', 'Liora Addo');
+await page.click('#register');
+await page.click('#login');</code></pre>
+
+    <h2 id="unit-test">Unit-testing your storage adapter</h2>
+<pre><code>const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const { MyStorage } = require('../lib/MyStorage');
+
+test('saveUser creates user shell', async () => {
+  const s = new MyStorage();
+  const id = crypto.randomBytes(16);
+  const user = await s.saveUser({ id, username: 'Liora Addo' });
+  assert.deepEqual(user.id, id);
+  assert.equal(user.username, 'Liora Addo');
+  assert.deepEqual(user.credentials, []);
+});
+
+test('saveCredential appends', async () => {
+  const s = new MyStorage();
+  await s.saveCredential({
+    username: 'Liora Addo',
+    credentialId: crypto.randomBytes(16),
+    publicKey: Buffer.from('p'),
+    counter: 0,
+  });
+  const u = await s.getUserByUsername('Liora Addo');
+  assert.equal(u.credentials.length, 1);
+});</code></pre>
+
+    <h2 id="integration">Integration-testing your app</h2>
+<pre><code>const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('http');
+const { WebAuthn, MemoryStorage, NodeAdapter } = require('webauthn-passkey');
+
+async function startServer() {
+  const wa = new WebAuthn({
+    rpName: 'Test', rpId: 'localhost', origin: 'http://localhost:0',
+    storage: new MemoryStorage(),
+  });
+  const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
+  const server = http.createServer(async (req, res) => {
+    if ((await handler(req, res)) === false) {
+      res.writeHead(404); res.end();
+    }
+  });
+  await new Promise((r) => server.listen(0, r));
+  const port = server.address().port;
+  wa.origins = [`http://localhost:${port}`];
+  return { wa, server, port };
+}
+
+test('register + login flow', async () => {
+  const { wa, server, port } = await startServer();
+  try {
+    // register
+    const r1 = await fetch(`http://localhost:${port}/api/register/options?username=Liora Addo`);
+    const regOpts = await r1.json();
+    // ... build a real or virtual authenticator response
+    // ... POST to /api/register/verify
+    // ... GET /api/login/options
+    // ... POST to /api/login/verify
+  } finally {
+    server.close();
+  }
+});</code></pre>
+
+    <h2 id="mocking">Mocking navigator.credentials (frontend tests)</h2>
+<pre><code>const { test, before } = require('node:test');
+const assert = require('node:assert/strict');
+
+global.atob = (s) => Buffer.from(s, 'base64').toString('binary');
+global.btoa = (s) => Buffer.from(s, 'binary').toString('base64');
+
+let WebAuthnClient;
+before(async () => {
+  ({ WebAuthnClient } = await import('../../src/frontend/WebAuthnClient.js'));
+});
+
+function installNavigator(credentials) {
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { credentials },
+    writable: true,
+    configurable: true,
+  });
+}
+
+test('client.register calls create()', async () => {
+  installNavigator({
+    create: async () => ({
+      id: 'cred',
+      rawId: new Uint8Array([1]).buffer,
+      type: 'public-key',
+      response: {
+        clientDataJSON: new Uint8Array([2]).buffer,
+        attestationObject: new Uint8Array([3]).buffer,
+      },
+      getClientExtensionResults: () => ({}),
+    }),
+  });
+  // ... mock fetch, call client.register()
+});</code></pre>
+
+    <div class="callout warning">
+      <p class="callout-title">Node 21+ navigator is read-only</p>
+      <p>Use <code>Object.defineProperty(globalThis, 'navigator', { value, writable: true, configurable: true })</code> — plain assignment is silently ignored.</p>
+    </div>
+
+    <h2 id="conformance">Conformance test vectors</h2>
+    <p>The library includes fixtures in <code>test/fixtures/</code> that build real P-256 signatures. For deeper validation, use the W3C WebAuthn conformance test suite:</p>
+    <ul>
+      <li><a href="https://github.com/w3c/webauthn">w3c/webauthn</a> — spec and test vectors</li>
+      <li><a href="https://github.com/fido-alliance/conformance-test-tools-resources">FIDO Alliance conformance suite</a></li>
+    </ul>
+
+    <footer class="footer"><p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p></footer>
+  </main>
+  <script src="./assets/script.js"></script>
+  <script src="./assets/search.js"></script>
+</body>
+</html>

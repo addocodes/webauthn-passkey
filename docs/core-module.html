@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Core Module — webauthn-passkey</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+</head>
+<body>
+  <header class="header">
+    <button class="menu-toggle" aria-label="Menu" type="button">☰</button>
+    <a href="index.html" class="header-brand"><span class="logo">WP</span> webauthn-passkey</a>
+    <nav class="header-nav">
+      <a href="getting-started.html">Get Started</a>
+      <a href="backend-api.html">API</a>
+      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
+    </nav>
+  </header>
+
+  <aside class="sidebar">
+    <h3>Getting Started</h3>
+    <ul>
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Quick Start</a></li>
+      <li><a href="installation.html">Installation</a></li>
+      <li><a href="core-concepts.html">Core Concepts</a></li>
+    </ul>
+    <h3>API Reference</h3>
+    <ul>
+      <li><a href="backend-api.html">Backend API</a></li>
+      <li><a href="frontend-api.html">Frontend API</a></li>
+      <li><a href="adapters.html">Adapters</a></li>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="errors.html">Errors</a></li>
+      <li><a href="core-module.html">Core Module</a></li>
+    </ul>
+    <h3>Guides</h3>
+    <ul>
+      <li><a href="security.html">Security</a></li>
+      <li><a href="deployment.html">Deployment</a></li>
+      <li><a href="testing.html">Testing</a></li>
+      <li><a href="typescript.html">TypeScript</a></li>
+    </ul>
+    <h3>Help</h3>
+    <ul>
+      <li><a href="migration.html">Migration</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="changelog.html">Changelog</a></li>
+    </ul>
+  </aside>
+
+  <main class="main">
+    <p class="breadcrumbs"><a href="index.html">Home</a><span>›</span>Core Module</p>
+
+    <h1>Core Module</h1>
+    <p class="lead">
+      The <code>Core</code> static façade exposes every low-level primitive used by <code>WebAuthn</code>.
+      Use it when you need to verify something custom, or when building your own higher-level API.
+    </p>
+
+    <h2 id="import">Import</h2>
+<pre><code>const { Core } = require('webauthn-passkey');
+// or
+const { Core } = require('webauthn-passkey/core');</code></pre>
+
+    <h2 id="base64url">Core.base64url</h2>
+    <p>URL-safe base64 codec. No padding on encode; tolerant of missing padding on decode.</p>
+<pre><code>Core.base64url.encode(Buffer.from('hello'));
+// → 'aGVsbG8'
+
+Core.base64url.decode('aGVsbG8');
+// → &lt;Buffer 68 65 6c 6c 6f&gt;
+
+Core.base64url.encode(Buffer.from([0xfb, 0xff, 0xbf]));
+// → '-_-_'  (URL-safe: no + / =)</code></pre>
+    <table>
+      <thead><tr><th>Method</th><th>Signature</th></tr></thead>
+      <tbody>
+        <tr><td><code>encode</code></td><td><code>(buf: Buffer | Uint8Array | ArrayBuffer) =&gt; string</code></td></tr>
+        <tr><td><code>decode</code></td><td><code>(str: string) =&gt; Buffer</code></td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="cbor">Core.cbor</h2>
+    <p>CBOR (RFC 8949) decoder — handles the subset used by WebAuthn.</p>
+<pre><code>Core.cbor.decode(Buffer.from([0xa1, 0x61, 0x61, 0x01]));
+// → { a: 1 }
+
+Core.cbor.decode(Buffer.from([0x83, 0x01, 0x02, 0x03]));
+// → [1, 2, 3]
+
+Core.cbor.decode(Buffer.from([0x45, 0x68, 0x65, 0x6c, 0x6c, 0x6f]));
+// → &lt;Buffer 68 65 6c 6c 6f&gt;  (byte string)
+
+Core.cbor.decode(Buffer.from([0x65, 0x68, 0x65, 0x6c, 0x6c, 0x6f]));
+// → 'hello'  (text string)</code></pre>
+    <p><strong>Supported types:</strong></p>
+    <ul>
+      <li>Unsigned integers (major type 0)</li>
+      <li>Negative integers (major type 1)</li>
+      <li>Byte strings (major type 2)</li>
+      <li>Text strings (major type 3)</li>
+      <li>Arrays (major type 4)</li>
+      <li>Maps (major type 5)</li>
+      <li>Tags (major type 6, skipped)</li>
+      <li>Booleans, null (major type 7)</li>
+    </ul>
+    <p><strong>Not supported:</strong> indefinite-length items (major type 7, ai 31), floats, undefined.</p>
+
+    <h2 id="cose">Core.cose</h2>
+    <p>COSE_Key (RFC 8152) → Node <code>KeyObject</code>.</p>
+<pre><code>const coseKey = Core.cbor.decode(coseBuffer);
+// { 1: 2, 3: -7, -1: 1, -2: &lt;x bytes&gt;, -3: &lt;y bytes&gt; }
+
+const publicKey = Core.cose.toPublicKey(coseKey);
+// → KeyObject { type: 'public', asymmetricKeyType: 'ec', ... }
+
+const spki = publicKey.export({ format: 'der', type: 'spki' });
+// → &lt;Buffer&gt; — ready to store in your DB</code></pre>
+    <table>
+      <thead><tr><th>Method</th><th>Signature</th></tr></thead>
+      <tbody>
+        <tr><td><code>toPublicKey</code></td><td><code>(coseKey: object) =&gt; KeyObject</code></td></tr>
+        <tr><td><code>ecPointToSpki</code></td><td><code>(uncompressedPoint: Buffer) =&gt; Buffer</code></td></tr>
+      </tbody>
+    </table>
+    <p><strong>Supported:</strong> EC2 P-256 (kty=2, crv=1). RSA (kty=3) is not yet implemented.</p>
+
+    <h2 id="authdata">Core.AuthData</h2>
+    <p>Parses the authenticatorData buffer per WebAuthn spec §6.1.</p>
+<pre><code>const authData = new Core.AuthData(buffer);
+
+authData.rpIdHash;        // Buffer(32)
+authData.flags;           // number
+authData.signCount;       // number
+authData.aaguid;          // Buffer(16) | null
+authData.credentialId;    // Buffer | null
+authData.credentialPublicKey; // object | null
+
+authData.verifyRpId('example.com');  // boolean
+authData.userPresent;     // boolean (UP flag)
+authData.userVerified;    // boolean (UV flag)
+authData.hasAttestedData; // boolean (AT flag)</code></pre>
+
+    <h3>Flags reference</h3>
+    <table>
+      <thead><tr><th>Flag</th><th>Bit</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td>UP</td><td>0x01</td><td>User Present</td></tr>
+        <tr><td>UV</td><td>0x04</td><td>User Verified (biometric/PIN)</td></tr>
+        <tr><td>BE</td><td>0x08</td><td>Backup Eligible</td></tr>
+        <tr><td>BS</td><td>0x10</td><td>Backup State</td></tr>
+        <tr><td>AT</td><td>0x40</td><td>Attested Credential Data present</td></tr>
+        <tr><td>ED</td><td>0x80</td><td>Extension Data present</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="randomChallenge">Core.randomChallenge()</h2>
+    <p>Generates 32 cryptographically random bytes → 43-char base64url string.</p>
+<pre><code>Core.randomChallenge();
+// → 'r7K2...' (43 chars, base64url)</code></pre>
+    <p>32 bytes = 256 bits of entropy. This is the standard used by the WebAuthn spec's examples and every major RP.</p>
+
+    <h2 id="sha256">Core.sha256()</h2>
+    <p>SHA-256 digest.</p>
+<pre><code>Core.sha256(Buffer.from('hello'));
+// → &lt;Buffer 2c f2 4d ba 5f b0 a3 0e ...&gt;  (32 bytes)</code></pre>
+
+    <h2 id="verifySignature">Core.verifySignature()</h2>
+    <p>ECDSA signature verification with a stored SPKI DER public key.</p>
+<pre><code>const ok = Core.verifySignature(
+  spkiDer,         // Buffer — stored public key
+  signatureDer,    // Buffer — from the browser
+  signedData       // Buffer — authData || sha256(clientDataJSON)
+);
+// → true | false</code></pre>
+    <table>
+      <thead><tr><th>Param</th><th>Type</th></tr></thead>
+      <tbody>
+        <tr><td><code>publicKeyDer</code></td><td>Buffer (SPKI DER)</td></tr>
+        <tr><td><code>signature</code></td><td>Buffer (DER-encoded ECDSA signature)</td></tr>
+        <tr><td><code>signedData</code></td><td>Buffer (what was signed)</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="verifyClientData">Core.verifyClientData()</h2>
+    <p>Verifies <code>clientDataJSON</code> against expected challenge, type, and origin.</p>
+<pre><code>const cd = Core.verifyClientData(clientDataJSONB64, {
+  challenge: 'expected-challenge-base64url',
+  type: 'webauthn.create',     // or 'webauthn.get'
+  origins: ['https://example.com', 'http://localhost:3000'],
+});
+// → { type: 'webauthn.create', challenge: '...', origin: '...' }</code></pre>
+    <p><strong>Throws</strong> <code>WebAuthnError</code> if:</p>
+    <ul>
+      <li><code>challenge</code> doesn't match (<code>CHALLENGE_MISMATCH</code>)</li>
+      <li><code>type</code> doesn't match (<code>MALFORMED</code>)</li>
+      <li><code>origin</code> not allowed (<code>ORIGIN_MISMATCH</code>)</li>
+    </ul>
+
+    <h2 id="parseAttestation">Core.parseAttestation()</h2>
+    <p>Decodes an attestationObject → <code>AuthData</code>.</p>
+<pre><code>const { attObj, authData } = Core.parseAttestation(attestationObjectB64);
+
+attObj;    // { fmt: 'none', attStmt: {}, authData: &lt;Buffer&gt; }
+authData;  // Core.AuthData instance</code></pre>
+
+    <h2 id="examples">Examples</h2>
+
+    <h3>Verify a registration manually</h3>
+<pre><code>const { Core, WebAuthnError } = require('webauthn-passkey');
+
+function manualVerifyRegistration({ storedChallenge, rpId, origins, response }) {
+  // 1. Verify clientDataJSON
+  Core.verifyClientData(response.response.clientDataJSON, {
+    challenge: storedChallenge,
+    type: 'webauthn.create',
+    origins,
+  });
+
+  // 2. Decode attestation
+  const { authData } = Core.parseAttestation(response.response.attestationObject);
+
+  // 3. Verify rpId
+  if (!authData.verifyRpId(rpId)) {
+    throw WebAuthnError.rpIdMismatch();
+  }
+
+  // 4. Extract public key
+  const publicKey = Core.cose.toPublicKey(authData.credentialPublicKey);
+  const spki = publicKey.export({ format: 'der', type: 'spki' });
+
+  return {
+    credentialId: authData.credentialId,
+    publicKey: spki,
+    counter: authData.signCount,
+  };
+}</code></pre>
+
+    <h3>Decode any base64url CBOR</h3>
+<pre><code>function decodeB64Cbor(b64) {
+  return Core.cbor.decode(Core.base64url.decode(b64));
+}
+
+// Useful for debugging
+console.log(decodeB64Cbor(someAttestationObject));</code></pre>
+
+    <h3>Sign a message with a stored public key (for test fixtures)</h3>
+<pre><code>const crypto = require('crypto');
+
+function signForTest(privateKey, data) {
+  return crypto.sign('sha256', data, {
+    key: privateKey,
+    dsaEncoding: 'der',
+  });
+}
+
+// Then verify with the public API:
+const ok = Core.verifySignature(spki, signature, data);</code></pre>
+
+    <h3>Inspect a response without verifying</h3>
+<pre><code>function inspectRegistrationResponse(response) {
+  const clientData = JSON.parse(
+    Core.base64url.decode(response.response.clientDataJSON).toString()
+  );
+  const { authData } = Core.parseAttestation(response.response.attestationObject);
+
+  return {
+    origin: clientData.origin,
+    type: clientData.type,
+    challenge: clientData.challenge,
+    rpIdHash: authData.rpIdHash.toString('hex'),
+    signCount: authData.signCount,
+    hasAttestedData: authData.hasAttestedData,
+    credentialIdLength: authData.credentialId?.length,
+    userVerified: authData.userVerified,
+    userPresent: authData.userPresent,
+  };
+}</code></pre>
+
+    <h2 id="guidelines">When to use Core vs WebAuthn</h2>
+    <table>
+      <thead><tr><th>Use case</th><th>Use</th></tr></thead>
+      <tbody>
+        <tr><td>Standard registration/login</td><td><code>WebAuthn</code> (high-level)</td></tr>
+        <tr><td>Custom verification flow</td><td><code>Core</code> (low-level)</td></tr>
+        <tr><td>Debugging</td><td><code>Core</code></td></tr>
+        <tr><td>Building your own library</td><td><code>Core</code></td></tr>
+        <tr><td>Migrating from another library</td><td><code>Core</code> (COSE → SPKI conversion)</td></tr>
+        <tr><td>Test fixtures</td><td><code>Core</code> + <code>crypto.sign</code></td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout warning">
+      <p class="callout-title">Don't reimplement the high-level flow</p>
+      <p>The <code>WebAuthn</code> class handles edge cases (counter regression, origin arrays, challenge consumption, error mapping) that are easy to miss. Use <code>Core</code> only when you genuinely need lower-level control.</p>
+    </div>
+
+    <footer class="footer">
+      <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+    </footer>
+  </main>
+
+  <script src="./assets/script.js"></script>
+  <script src="./assets/search.js"></script>
+</body>
+</html>

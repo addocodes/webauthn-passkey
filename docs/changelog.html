@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Changelog — webauthn-passkey</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+</head>
+<body>
+  <header class="header">
+    <button class="menu-toggle" aria-label="Menu" type="button">☰</button>
+    <a href="index.html" class="header-brand"><span class="logo">WP</span> webauthn-passkey</a>
+    <nav class="header-nav">
+      <a href="getting-started.html">Get Started</a>
+      <a href="backend-api.html">API</a>
+      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
+    </nav>
+  </header>
+
+  <aside class="sidebar">
+    <h3>Getting Started</h3>
+    <ul>
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Quick Start</a></li>
+      <li><a href="installation.html">Installation</a></li>
+      <li><a href="core-concepts.html">Core Concepts</a></li>
+    </ul>
+    <h3>API Reference</h3>
+    <ul>
+      <li><a href="backend-api.html">Backend API</a></li>
+      <li><a href="frontend-api.html">Frontend API</a></li>
+      <li><a href="adapters.html">Adapters</a></li>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="errors.html">Errors</a></li>
+      <li><a href="core-module.html">Core Module</a></li>
+    </ul>
+    <h3>Guides</h3>
+    <ul>
+      <li><a href="security.html">Security</a></li>
+      <li><a href="deployment.html">Deployment</a></li>
+      <li><a href="testing.html">Testing</a></li>
+      <li><a href="typescript.html">TypeScript</a></li>
+    </ul>
+    <h3>Help</h3>
+    <ul>
+      <li><a href="migration.html">Migration</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="changelog.html">Changelog</a></li>
+    </ul>
+  </aside>
+
+  <main class="main">
+    <p class="breadcrumbs"><a href="index.html">Home</a><span>›</span>Changelog</p>
+
+    <h1>Changelog</h1>
+    <p class="lead">
+      Release history for <code>webauthn-passkey</code>. Follows <a href="https://semver.org">Semantic Versioning</a>.
+    </p>
+
+    <h2 id="unreleased">[Unreleased]</h2>
+
+    <h3>Planned</h3>
+    <ul>
+      <li>🔐 Attestation verification (<code>attestation: 'direct'</code>)</li>
+      <li>🔑 RSA (kty=3) and ES384 (crv=2) support in <code>Cose.toPublicKey()</code></li>
+      <li>📦 Official Prisma, Redis, and Mongo <code>StorageAdapter</code> subclasses</li>
+      <li>🌍 i18n for error messages</li>
+      <li>🧪 W3C conformance test vectors</li>
+      <li>📚 Additional framework examples (Remix, Astro, Fresh)</li>
+      <li>🎯 Username-less login helper</li>
+      <li>📊 Optional telemetry hooks for auth events</li>
+    </ul>
+
+    <h2 id="1-0-0">[1.0.0] — 2025-01-XX</h2>
+
+    <h3>Added</h3>
+    <ul>
+      <li>🎉 Initial public release</li>
+      <li>✨ <code>WebAuthn</code> class — framework-agnostic registration &amp; login orchestration</li>
+      <li>✨ <code>WebAuthnClient</code> — browser-side helper for any frontend framework</li>
+      <li>✨ <code>Core</code> static façade — <code>base64url</code>, <code>cbor</code>, <code>cose</code>, <code>AuthData</code>, <code>randomChallenge</code>, <code>sha256</code>, <code>verifySignature</code>, <code>verifyClientData</code>, <code>parseAttestation</code></li>
+      <li>✨ 5 built-in adapters: <code>ExpressAdapter</code>, <code>FastifyAdapter</code>, <code>KoaAdapter</code>, <code>HonoAdapter</code>, <code>NodeAdapter</code></li>
+      <li>✨ <code>StorageAdapter</code> abstract class + <code>MemoryStorage</code> reference implementation</li>
+      <li>✨ <code>ChallengeManager</code> with TTL and single-use enforcement</li>
+      <li>✨ <code>WebAuthnError</code> with typed codes and HTTP status codes</li>
+      <li>✨ Zero runtime dependencies — uses only Node built-ins</li>
+      <li>✨ CJS + ESM + UMD builds</li>
+      <li>✨ Full TypeScript declarations (<code>.d.ts</code>)</li>
+      <li>✨ 100+ tests using <code>node:test</code></li>
+      <li>✨ Supports P-256 ECDSA (ES256) signatures</li>
+      <li>✨ Counter regression detection (skips when counters are <code>0</code>)</li>
+      <li>✨ Multi-origin support (dev + staging + prod)</li>
+      <li>✨ <code>saveUser</code> method for stable user IDs across registration attempts</li>
+      <li>✨ Comprehensive HTML documentation site</li>
+    </ul>
+
+    <h3>Notes</h3>
+    <ul>
+      <li>Requires Node.js ≥ 18</li>
+      <li>Browser support: Chrome 108+, Safari 16+, Edge 108+, Firefox 119+</li>
+      <li>Not yet implemented: attestation, RSA, ES384</li>
+    </ul>
+
+    <h2 id="versioning">Versioning policy</h2>
+    <p>This package follows SemVer:</p>
+    <ul>
+      <li><strong>Major</strong> — breaking API changes</li>
+      <li><strong>Minor</strong> — new features, backward compatible</li>
+      <li><strong>Patch</strong> — bug fixes, backward compatible</li>
+    </ul>
+
+    <h3>What counts as breaking</h3>
+    <ul>
+      <li>Removing or renaming an exported class or method</li>
+      <li>Changing method signatures (adding required params)</li>
+      <li>Changing return shapes</li>
+      <li>Changing error codes</li>
+      <li>Changing storage adapter interface</li>
+      <li>Bumping minimum Node.js version</li>
+    </ul>
+
+    <h3>What doesn't count as breaking</h3>
+    <ul>
+      <li>Adding new optional params</li>
+      <li>Adding new methods to a class</li>
+      <li>Adding new error codes (only if they're refinements of existing ones)</li>
+      <li>Performance improvements</li>
+      <li>Documentation changes</li>
+      <li>TypeScript type improvements (non-breaking)</li>
+    </ul>
+
+    <h2 id="upgrade-guide">Upgrade guide</h2>
+
+    <h3>From <code>0.x</code> to <code>1.0</code></h3>
+    <p>If you used a pre-1.0 version, note these changes:</p>
+    <ul>
+      <li><code>WebAuthnPasskey</code> → <code>WebAuthn</code></li>
+      <li><code>SecureWebAuth</code> → <code>WebAuthn</code></li>
+      <li><code>WebAuthnPasskeyError</code> → <code>WebAuthnError</code></li>
+      <li><code>WebAuthnPasskeyClient</code> → <code>WebAuthnClient</code></li>
+      <li><code>src/frontend/</code> now has its own <code>package.json</code> with <code>"type": "module"</code></li>
+      <li><code>StorageAdapter</code> interface gained <code>saveUser()</code></li>
+    </ul>
+
+    <h2 id="security-updates">Security updates</h2>
+    <p>Security fixes are released as soon as possible, regardless of version cadence. Critical fixes are marked with a <strong>SECURITY</strong> label in the release notes.</p>
+
+    <div class="callout warning">
+      <p class="callout-title">Reporting vulnerabilities</p>
+      <p>Please <strong>do not</strong> file public issues for security bugs. Email <a href="mailto:security@example.com">security@example.com</a> with details and reproduction steps.</p>
+    </div>
+
+    <h2 id="links">Links</h2>
+    <ul>
+      <li><a href="https://www.npmjs.com/package/webauthn-passkey">npm</a></li>
+      <li><a href="https://github.com/addocodes/webauthn-passkey/releases">GitHub Releases</a></li>
+      <li><a href="https://github.com/addocodes/webauthn-passkey/compare/main...main">Compare changes</a></li>
+    </ul>
+
+    <footer class="footer">
+      <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+    </footer>
+  </main>
+
+  <script src="./assets/script.js"></script>
+  <script src="./assets/search.js"></script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Getting Started — webauthn-passkey</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+</head>
+<body>
+  <header class="header">
+    <button class="menu-toggle" aria-label="Menu" type="button">☰</button>
+    <a href="index.html" class="header-brand">
+      <span class="logo">WP</span>
+      webauthn-passkey
+    </a>
+    <nav class="header-nav">
+      <a href="getting-started.html">Get Started</a>
+      <a href="backend-api.html">API</a>
+      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
+    </nav>
+  </header>
+
+  <aside class="sidebar">
+    <h3>Getting Started</h3>
+    <ul>
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Quick Start</a></li>
+      <li><a href="installation.html">Installation</a></li>
+      <li><a href="core-concepts.html">Core Concepts</a></li>
+    </ul>
+    <h3>API Reference</h3>
+    <ul>
+      <li><a href="backend-api.html">Backend API</a></li>
+      <li><a href="frontend-api.html">Frontend API</a></li>
+      <li><a href="adapters.html">Adapters</a></li>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="errors.html">Errors</a></li>
+      <li><a href="core-module.html">Core Module</a></li>
+    </ul>
+    <h3>Guides</h3>
+    <ul>
+      <li><a href="security.html">Security</a></li>
+      <li><a href="deployment.html">Deployment</a></li>
+      <li><a href="testing.html">Testing</a></li>
+      <li><a href="typescript.html">TypeScript</a></li>
+    </ul>
+    <h3>Help</h3>
+    <ul>
+      <li><a href="migration.html">Migration</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="changelog.html">Changelog</a></li>
+    </ul>
+  </aside>
+
+  <main class="main">
+    <p class="breadcrumbs">
+      <a href="index.html">Home</a><span>›</span>Getting Started
+    </p>
+
+    <h1>Getting Started</h1>
+    <p class="lead">
+      Build a working passkey login in under 10 minutes.
+    </p>
+
+    <h2 id="what">What you'll build</h2>
+    <p>A minimal app with:</p>
+    <ul>
+      <li>✅ User registration via passkey</li>
+      <li>✅ Passwordless login</li>
+      <li>✅ Session handling</li>
+      <li>✅ Both backend (Express) and frontend (vanilla JS)</li>
+    </ul>
+
+    <h2 id="prereqs">Prerequisites</h2>
+    <ul>
+      <li>Node.js ≥ 18</li>
+      <li>Basic familiarity with Express or any Node HTTP framework</li>
+      <li>A modern browser (Chrome 108+, Safari 16+, Edge 108+, Firefox 119+)</li>
+    </ul>
+
+    <h2 id="step-1">Step 1 — Create the project</h2>
+<pre><code>mkdir passkey-demo &amp;&amp; cd passkey-demo
+npm init -y
+npm install webauthn-passkey express express-session</code></pre>
+
+    <h2 id="step-2">Step 2 — Create the server</h2>
+    <p><strong>server.js</strong>:</p>
+<pre><code>const express = require('express');
+const session = require('express-session');
+const {
+  WebAuthn,
+  MemoryStorage,
+  ExpressAdapter,
+  WebAuthnError,
+} = require('webauthn-passkey');
+
+const app = express();
+app.use(express.json());
+app.use(express.static('public'));
+app.use(session({
+  secret: 'change-me-in-production',
+  resave: false,
+  saveUninitialized: false,
+  cookie: { secure: false, httpOnly: true, sameSite: 'lax' },
+}));
+
+const wa = new WebAuthn({
+  rpName: 'Passkey Demo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+const adapter = new ExpressAdapter(wa);
+app.use('/api', adapter.router(express));
+
+app.get('/api/me', (req, res) => {
+  if (!req.session.username) return res.status(401).json({ error: 'Not logged in' });
+  res.json({ username: req.session.username });
+});
+
+app.post('/api/logout', (req, res) => {
+  req.session.destroy(() => res.json({ ok: true }));
+});
+
+app.use((err, req, res, next) => {
+  if (err instanceof WebAuthnError) {
+    return res.status(err.statusCode).json({ error: err.message, code: err.code });
+  }
+  res.status(500).json({ error: err.message });
+});
+
+app.listen(3000, () => console.log('→ http://localhost:3000'));</code></pre>
+
+    <h2 id="step-3">Step 3 — Create the frontend</h2>
+    <p><strong>public/index.html</strong>:</p>
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8"&gt;
+  &lt;title&gt;Passkey Demo&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;Passkey Demo&lt;/h1&gt;
+
+  &lt;input id="username" value="Liora Addo" placeholder="Username"&gt;
+  &lt;button onclick="register()"&gt;Register&lt;/button&gt;
+  &lt;button onclick="login()"&gt;Login&lt;/button&gt;
+  &lt;p id="status"&gt;&lt;/p&gt;
+
+  &lt;script src="https://unpkg.com/webauthn-passkey/dist/frontend.umd.js"&gt;&lt;/script&gt;
+  &lt;script&gt;
+    const auth = new WebAuthnPasskey.WebAuthnClient({
+      endpoints: {
+        registerOptions: (u) =&gt; `/api/register/options?username=${encodeURIComponent(u)}`,
+        registerVerify: () =&gt; '/api/register/verify',
+        loginOptions: (u) =&gt; `/api/login/options?username=${encodeURIComponent(u)}`,
+        loginVerify: () =&gt; '/api/login/verify',
+      },
+    });
+
+    const status = document.getElementById('status');
+
+    async function register() {
+      status.textContent = 'Registering…';
+      try {
+        await auth.register(document.getElementById('username').value);
+        status.textContent = '✅ Registered! Now click Login.';
+      } catch (e) {
+        status.textContent = '❌ ' + e.message;
+      }
+    }
+
+    async function login() {
+      status.textContent = 'Waiting for authenticator…';
+      try {
+        const r = await auth.login(document.getElementById('username').value);
+        status.textContent = '✅ Welcome, ' + r.username;
+      } catch (e) {
+        status.textContent = '❌ ' + e.message;
+      }
+    }
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+    <h2 id="step-4">Step 4 — Run it</h2>
+<pre><code>node server.js</code></pre>
+    <p>Open <strong>http://localhost:3000</strong> and:</p>
+    <ol>
+      <li>Type a username (default <code>Liora Addo</code>)</li>
+      <li>Click <strong>Register</strong> → your OS prompts for Touch ID / Windows Hello / security key</li>
+      <li>Click <strong>Login</strong> → same prompt → you're logged in</li>
+    </ol>
+
+    <h2 id="what-happened">What just happened?</h2>
+
+    <h3>Register</h3>
+    <ol>
+      <li>Frontend calls <code>/api/register/options</code> → server generates a challenge and stores it</li>
+      <li>Frontend calls <code>navigator.credentials.create()</code> → browser/OS prompts for biometrics → authenticator generates a <strong>key pair</strong></li>
+      <li>Private key stays on the device (secure enclave / hardware)</li>
+      <li>Public key + credential ID are sent to <code>/api/register/verify</code></li>
+      <li>Server verifies the attestation and stores the public key</li>
+    </ol>
+
+    <h3>Login</h3>
+    <ol>
+      <li>Frontend calls <code>/api/login/options</code> → server generates a fresh challenge</li>
+      <li>Frontend calls <code>navigator.credentials.get()</code> → browser prompts → authenticator signs the challenge with the <strong>private key</strong></li>
+      <li>Signature + authenticator data sent to <code>/api/login/verify</code></li>
+      <li>Server verifies with the stored public key → success!</li>
+    </ol>
+
+    <div class="callout success">
+      <p class="callout-title">No passwords. No secrets transmitted. Nothing phishable.</p>
+      <p>The private key never leaves the device. Signatures can't be replayed because challenges are single-use.</p>
+    </div>
+
+    <h2 id="next-steps">Next steps</h2>
+    <ul>
+      <li><a href="installation.html">Installation</a> for production builds</li>
+      <li><a href="core-concepts.html">Core Concepts</a> to understand WebAuthn in depth</li>
+      <li><a href="backend-api.html">Backend API</a> for the full server API</li>
+      <li><a href="adapters.html">Adapters</a> to swap Express for Fastify, Koa, or Hono</li>
+      <li><a href="storage.html">Storage</a> to persist users in Postgres, Redis, etc.</li>
+    </ul>
+
+    <footer class="footer">
+      <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+    </footer>
+  </main>
+
+  <script src="./assets/script.js"></script>
+  <script src="./assets/search.js"></script>
+</body>
+</html>

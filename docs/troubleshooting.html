@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Troubleshooting — webauthn-passkey</title>
+  <meta name="description" content="Fix common webauthn-passkey errors and issues.">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+</head>
+<body>
+  <header class="header">
+    <button class="menu-toggle" aria-label="Menu" type="button">☰</button>
+    <a href="index.html" class="header-brand">
+      <span class="logo">WP</span>
+      webauthn-passkey
+    </a>
+    <nav class="header-nav">
+      <a href="getting-started.html">Get Started</a>
+      <a href="backend-api.html">API</a>
+      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
+    </nav>
+  </header>
+
+  <aside class="sidebar">
+    <h3>Getting Started</h3>
+    <ul>
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Quick Start</a></li>
+      <li><a href="installation.html">Installation</a></li>
+      <li><a href="core-concepts.html">Core Concepts</a></li>
+    </ul>
+    <h3>API Reference</h3>
+    <ul>
+      <li><a href="backend-api.html">Backend API</a></li>
+      <li><a href="frontend-api.html">Frontend API</a></li>
+      <li><a href="adapters.html">Adapters</a></li>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="errors.html">Errors</a></li>
+      <li><a href="core-module.html">Core Module</a></li>
+    </ul>
+    <h3>Guides</h3>
+    <ul>
+      <li><a href="security.html">Security</a></li>
+      <li><a href="deployment.html">Deployment</a></li>
+      <li><a href="testing.html">Testing</a></li>
+      <li><a href="typescript.html">TypeScript</a></li>
+    </ul>
+    <h3>Help</h3>
+    <ul>
+      <li><a href="migration.html">Migration</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="changelog.html">Changelog</a></li>
+    </ul>
+  </aside>
+
+  <main class="main">
+    <p class="breadcrumbs">
+      <a href="index.html">Home</a><span>›</span>Troubleshooting
+    </p>
+
+    <h1>Troubleshooting</h1>
+    <p class="lead">
+      Common errors, their causes, and how to fix them — grouped by where they occur.
+    </p>
+
+    <h2 id="browser-errors">Browser errors</h2>
+
+    <h3 id="security-error">SecurityError</h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>SecurityError: The operation is insecure</code></p>
+    </div>
+    <p><strong>Cause:</strong> The page is not served from a secure context.</p>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li>Use <code>https://</code> in production</li>
+      <li>Use <code>http://localhost</code> (or <code>http://127.0.0.1</code>) in development</li>
+      <li><strong>Not</strong> <code>http://192.168.x.x</code> or <code>http://0.0.0.0</code> — WebAuthn refuses those</li>
+    </ul>
+    <pre><code># ✅ works locally
+http://localhost:3000
+
+# ✅ works locally
+http://127.0.0.1:3000
+
+# ❌ fails
+http://192.168.1.42:3000
+
+# ❌ fails
+http://0.0.0.0:3000</code></pre>
+
+    <h3 id="not-allowed">NotAllowedError</h3>
+    <div class="callout warning">
+      <p class="callout-title">Message</p>
+      <p><code>NotAllowedError: The operation either timed out or was not allowed</code></p>
+    </div>
+    <p><strong>Cause:</strong> The user cancelled the biometric prompt, the browser timed out, or the operation wasn't triggered by a user gesture.</p>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li>Make sure the call to <code>auth.register()</code>/<code>auth.login()</code> is triggered by a click, not on page load</li>
+      <li>Show a message like "Cancelled — try again" instead of a generic error</li>
+      <li>Don't call from <code>useEffect</code> without a user event</li>
+    </ul>
+    <pre><code>// ❌ Fails — no user gesture
+useEffect(() => {
+  auth.register('Liora Addo');
+}, []);
+
+// ✅ Works — triggered by click
+&lt;button onClick={() =&gt; auth.register('Liora Addo')}&gt;Register&lt;/button&gt;</code></pre>
+
+    <h3 id="invalid-state">InvalidStateError</h3>
+    <div class="callout warning">
+      <p class="callout-title">Message</p>
+      <p><code>InvalidStateError: The user attempted to register an authenticator that is already registered</code></p>
+    </div>
+    <p><strong>Cause:</strong> The authenticator already has a passkey for this user+RP combination.</p>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li>This is expected if the user already registered</li>
+      <li>Treat it as "already registered — try login instead"</li>
+      <li>If registering a <strong>second</strong> device, this is fine — pass <code>excludeCredentials</code> to hint the user</li>
+    </ul>
+    <pre><code>try {
+  await auth.register('Liora Addo');
+} catch (e) {
+  if (e.name === 'InvalidStateError') {
+    show('You already have a passkey on this device. Try logging in.');
+  }
+}</code></pre>
+
+    <h3 id="not-supported">NotSupportedError</h3>
+    <div class="callout warning">
+      <p class="callout-title">Message</p>
+      <p><code>NotSupportedError: The relying party is not configured for the requested algorithm</code></p>
+    </div>
+    <p><strong>Cause:</strong> The authenticator doesn't support ES256 (-7). Extremely rare.</p>
+    <p><strong>Fix:</strong> Add more algorithms — modify <code>pubKeyCredParams</code> in your subclass.</p>
+    <pre><code>class MyWA extends WebAuthn {
+  async generateRegistrationOptions(opts) {
+    const out = await super.generateRegistrationOptions(opts);
+    out.publicKey.pubKeyCredParams = [
+      { type: 'public-key', alg: -7 },   // ES256 (default)
+      { type: 'public-key', alg: -257 }, // RS256 (RSA) — not yet implemented
+    ];
+    return out;
+  }
+}</code></pre>
+
+    <h3 id="abort-error">AbortError</h3>
+    <p><strong>Cause:</strong> The operation was aborted by <code>AbortController</code>, or the page navigated away.</p>
+    <p><strong>Fix:</strong> Don't navigate during the WebAuthn ceremony. Use <code>AbortController</code> only if you support cancellation.</p>
+
+    <h3 id="credentials-undefined">navigator.credentials is undefined</h3>
+    <p><strong>Cause:</strong> Old browser, or the page isn't in a secure context.</p>
+    <p><strong>Fix:</strong> Feature-detect before calling:</p>
+    <pre><code>if (!window.PublicKeyCredential) {
+  // Fall back to password / magic link
+  show('Your browser doesn't support passkeys. Use the password form.');
+  return;
+}
+
+// Additionally, check platform authenticator availability
+const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+if (!available) {
+  // No Touch ID / Windows Hello — fall back to security key or password
+}</code></pre>
+
+    <h2 id="server-errors">Server errors</h2>
+
+    <h3 id="challenge-mismatch">Challenge mismatch</h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>WebAuthnError: Challenge mismatch</code> (code: <code>CHALLENGE_MISMATCH</code>)</p>
+    </div>
+    <p><strong>Common causes:</strong></p>
+    <ol>
+      <li><strong>Multiple tabs:</strong> Two registration flows in parallel overwrote each other's challenge</li>
+      <li><strong>Server restarted:</strong> With <code>MemoryStorage</code>, all challenges are lost</li>
+      <li><strong>Session missing:</strong> If you use cookies, the browser may not have sent them (<code>credentials: 'include'</code>)</li>
+      <li><strong>challengeKey mismatch:</strong> The client echoed the wrong key back</li>
+    </ol>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li>Use persistent storage (Postgres/Redis) for challenges</li>
+      <li>Send <code>credentials: 'include'</code> in <code>fetch</code> if using cookies</li>
+      <li>Ensure the client sends the <code>challengeKey</code> it received</li>
+      <li>Prevent parallel registration flows (disable button while pending)</li>
+    </ul>
+    <pre><code>// ✅ Disable button while pending
+&lt;button onClick={handleRegister} disabled={loading}&gt;Register&lt;/button&gt;</code></pre>
+
+    <h3 id="challenge-expired">Challenge expired</h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>WebAuthnError: Challenge missing or expired</code> (code: <code>CHALLENGE_EXPIRED</code>)</p>
+    </div>
+    <p><strong>Causes:</strong></p>
+    <ul>
+      <li>User took longer than <code>challengeTimeout</code> (default 60s) to complete biometrics</li>
+      <li>Challenge was already consumed (double-submit)</li>
+      <li>Storage TTL expired (Redis)</li>
+      <li>Server clock is skewed vs storage</li>
+    </ul>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li>Increase <code>challengeTimeout</code> to 120000ms (2 min) if users are slow</li>
+      <li>Re-request options on failure (retry loop)</li>
+      <li>Check Redis TTL is at least <code>challengeTimeout</code> + 10s</li>
+      <li>Ensure clock sync (NTP) on all servers</li>
+    </ul>
+
+    <h3 id="origin-mismatch">Origin mismatch</h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>WebAuthnError: Origin mismatch</code> (code: <code>ORIGIN_MISMATCH</code>)</p>
+    </div>
+    <p><strong>Cause:</strong> The browser reported an origin your server doesn't allow.</p>
+    <p><strong>Common culprits:</strong></p>
+    <table>
+      <thead><tr><th>Your config</th><th>Browser reports</th><th>Fix</th></tr></thead>
+      <tbody>
+        <tr><td><code>http://localhost:3000/</code></td><td><code>http://localhost:3000</code></td><td>Remove trailing slash</td></tr>
+        <tr><td><code>http://localhost</code></td><td><code>http://localhost:3000</code></td><td>Include the port</td></tr>
+        <tr><td><code>https://example.com</code></td><td><code>http://example.com</code></td><td>Match the protocol</td></tr>
+        <tr><td><code>https://www.example.com</code></td><td><code>https://example.com</code></td><td>Origins are exact — www is separate</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Debug tip:</strong> Log <code>clientDataJSON.origin</code> to see exactly what the browser sent:</p>
+    <pre><code>const cd = JSON.parse(
+  Buffer.from(response.response.clientDataJSON, 'base64').toString()
+);
+console.log('Client sent origin:', cd.origin);</code></pre>
+
+    <h3 id="rpid-mismatch">RP ID hash mismatch</h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>WebAuthnError: RP ID hash mismatch</code> (code: <code>RPID_MISMATCH</code>)</p>
+    </div>
+    <p><strong>Cause:</strong> The <code>rpId</code> in your config doesn't match what the browser used during registration.</p>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li>Ensure <code>rpId</code> is consistent across registration and login</li>
+      <li><code>rpId</code> must be a <strong>registrable suffix</strong> of the origin</li>
+      <li>Never change <code>rpId</code> in production (existing passkeys become invalid)</li>
+    </ul>
+    <pre><code>// ✅ Valid
+origin: 'https://app.example.com', rpId: 'example.com'
+origin: 'https://app.example.com', rpId: 'app.example.com'
+
+// ❌ Invalid — rpId must be a suffix of origin
+origin: 'https://app.example.com', rpId: 'other.com'</code></pre>
+
+    <h3 id="invalid-signature">Invalid signature</h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>WebAuthnError: Invalid signature</code> (code: <code>INVALID_SIGNATURE</code>)</p>
+    </div>
+    <p><strong>Causes:</strong></p>
+    <ul>
+      <li>The stored public key is corrupt (wrong DER encoding)</li>
+      <li>The wrong credential was matched (credential ID collision — extremely rare)</li>
+      <li>Data corruption in storage</li>
+    </ul>
+    <p><strong>Fix:</strong> If reproducible, ask the user to re-register. Always log this event.</p>
+
+    <h3 id="counter-regression">Counter regression</h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>WebAuthnError: Counter regression detected</code> (code: <code>COUNTER_REGRESSION</code>)</p>
+    </div>
+    <p><strong>This is a security feature.</strong> The authenticator's sign counter decreased, which <em>may</em> indicate a cloned authenticator.</p>
+    <p><strong>Real-world causes:</strong></p>
+    <ul>
+      <li>User restored from a backup</li>
+      <li>Multi-device confusion (synced passkey across devices with independent counters)</li>
+      <li>Authenticator firmware reset</li>
+    </ul>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li><strong>Don't auto-dismiss</strong> — log for investigation</li>
+      <li>Consider notifying the user</li>
+      <li>Note: iCloud Keychain and most synced passkeys always return <code>0</code>, so the library skips the check when either side is 0</li>
+    </ul>
+
+    <h3 id="user-not-found">User not found</h3>
+    <div class="callout warning">
+      <p class="callout-title">Message</p>
+      <p><code>WebAuthnError: User not found</code> (code: <code>USER_NOT_FOUND</code>, status 404)</p>
+    </div>
+    <p><strong>Cause:</strong> The user has no registered credentials in your storage.</p>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li>Prompt them to register first</li>
+      <li>Offer a fallback login (password, magic link)</li>
+    </ul>
+    <pre><code>try {
+  await auth.login('Liora Addo');
+} catch (e) {
+  if (e.message.includes('User not found')) {
+    show('No passkey found. Register first?');
+  }
+}</code></pre>
+
+    <h2 id="test-errors">Test errors</h2>
+
+    <h3 id="module-not-found">MODULE_NOT_FOUND on <code>npm test</code></h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>Error: Cannot find module 'test/unit'</code></p>
+    </div>
+    <p><strong>Cause:</strong> <code>node --test test/unit/</code> interprets the directory as a file path on Windows.</p>
+    <p><strong>Fix:</strong> Use a quoted glob in <code>package.json</code>:</p>
+    <pre><code>{
+  "scripts": {
+    "test": "node --test \"test/unit/**/*.test.js\""
+  }
+}</code></pre>
+
+    <h3 id="cannot-use-import">Cannot use import statement outside a module</h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>SyntaxError: Cannot use import statement outside a module</code></p>
+    </div>
+    <p><strong>Cause:</strong> Your test tries to <code>require()</code> the ESM frontend client under a CJS package.</p>
+    <p><strong>Fix:</strong> Create <code>src/frontend/package.json</code> with:</p>
+    <pre><code>{
+  "type": "module"
+}</code></pre>
+    <p>And update the test to use <strong>dynamic import</strong>:</p>
+    <pre><code>const { test, before } = require('node:test');
+let WebAuthnClient;
+before(async () => {
+  ({ WebAuthnClient } = await import('../../src/frontend/WebAuthnClient.js'));
+});</code></pre>
+
+    <h3 id="navigator-undefined">navigator.credentials is undefined in tests</h3>
+    <div class="callout danger">
+      <p class="callout-title">Message</p>
+      <p><code>TypeError: Cannot read properties of undefined (reading 'create')</code></p>
+    </div>
+    <p><strong>Cause:</strong> Node 21+ has a read-only global <code>navigator</code> — plain assignment is ignored.</p>
+    <p><strong>Fix:</strong> Use <code>Object.defineProperty</code>:</p>
+    <pre><code>Object.defineProperty(globalThis, 'navigator', {
+  value: { credentials: { create: async () =&gt; ({ /* ... */ }) } },
+  writable: true,
+  configurable: true,
+});</code></pre>
+
+    <h3 id="express-not-found">Cannot find module 'express'</h3>
+    <p><strong>Cause:</strong> Your integration test imports <code>express</code> but it isn't installed.</p>
+    <p><strong>Fix:</strong> Either install it —</p>
+    <pre><code>npm install --save-dev express</code></pre>
+    <p>— or use the library's own <code>NodeAdapter</code> with raw <code>http</code> (zero extra dependencies).</p>
+
+    <h2 id="deployment-errors">Deployment errors</h2>
+
+    <h3 id="behind-proxy">Works locally, fails behind a proxy</h3>
+    <p><strong>Cause:</strong> Reverse proxy (nginx, Cloudflare) is stripping or rewriting headers/body.</p>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li>Ensure <code>Content-Type: application/json</code> is forwarded</li>
+      <li>Ensure <code>Content-Length</code> is preserved</li>
+      <li>For nginx, add <code>proxy_request_buffering off;</code> if payloads are truncated</li>
+      <li>For Cloudflare, ensure the free plan's 100KB body limit isn't exceeded (passkey responses are ~1–3KB, so this shouldn't be an issue)</li>
+    </ul>
+
+    <h3 id="cors">CORS errors</h3>
+    <p><strong>Cause:</strong> Frontend at <code>app.example.com</code> calling backend at <code>api.example.com</code>.</p>
+    <p><strong>Fix:</strong></p>
+    <ul>
+      <li>Add <code>credentials: 'include'</code> to <code>fetch</code></li>
+      <li>Set <code>Access-Control-Allow-Origin</code> to the exact frontend origin (not <code>*</code>)</li>
+      <li>Set <code>Access-Control-Allow-Credentials: true</code></li>
+      <li>Or use a custom <code>transport</code> in <code>WebAuthnClient</code></li>
+    </ul>
+
+    <h3 id="mixed-origin">HTTPS frontend, HTTP backend</h3>
+    <p><strong>Cause:</strong> Browser blocks mixed content. WebAuthn also requires HTTPS end-to-end.</p>
+    <p><strong>Fix:</strong> Use HTTPS for both. For local dev, use <code>http://localhost</code> for both.</p>
+
+    <h2 id="getting-help">Getting help</h2>
+    <ul>
+      <li><a href="https://github.com/addocodes/webauthn-passkey/issues">GitHub Issues</a> — report bugs</li>
+      <li><a href="faq.html">FAQ</a> — frequently asked questions</li>
+      <li><a href="security.html">Security</a> — threat model</li>
+      <li><a href="errors.html">Errors</a> — full error code reference</li>
+    </ul>
+
+    <footer class="footer">
+      <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+    </footer>
+  </main>
+
+  <script src="./assets/script.js"></script>
+  <script src="./assets/search.js"></script>
+</body>
+</html>

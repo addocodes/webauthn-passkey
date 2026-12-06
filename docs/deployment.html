@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deployment — webauthn-passkey</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+</head>
+<body>
+  <header class="header">
+    <button class="menu-toggle" type="button">☰</button>
+    <a href="index.html" class="header-brand"><span class="logo">WP</span> webauthn-passkey</a>
+    <nav class="header-nav">
+      <a href="getting-started.html">Get Started</a>
+      <a href="backend-api.html">API</a>
+      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
+    </nav>
+  </header>
+  <aside class="sidebar">
+    <h3>Getting Started</h3>
+    <ul>
+      <li><a href="index.html">Overview</a></li>
+      <li><a href="getting-started.html">Quick Start</a></li>
+      <li><a href="installation.html">Installation</a></li>
+      <li><a href="core-concepts.html">Core Concepts</a></li>
+    </ul>
+    <h3>API Reference</h3>
+    <ul>
+      <li><a href="backend-api.html">Backend API</a></li>
+      <li><a href="frontend-api.html">Frontend API</a></li>
+      <li><a href="adapters.html">Adapters</a></li>
+      <li><a href="storage.html">Storage</a></li>
+      <li><a href="errors.html">Errors</a></li>
+      <li><a href="core-module.html">Core Module</a></li>
+    </ul>
+    <h3>Guides</h3>
+    <ul>
+      <li><a href="security.html">Security</a></li>
+      <li><a href="deployment.html">Deployment</a></li>
+      <li><a href="testing.html">Testing</a></li>
+      <li><a href="typescript.html">TypeScript</a></li>
+    </ul>
+    <h3>Help</h3>
+    <ul>
+      <li><a href="migration.html">Migration</a></li>
+      <li><a href="troubleshooting.html">Troubleshooting</a></li>
+      <li><a href="faq.html">FAQ</a></li>
+      <li><a href="changelog.html">Changelog</a></li>
+    </ul>
+  </aside>
+  <main class="main">
+    <p class="breadcrumbs"><a href="index.html">Home</a><span>›</span>Deployment</p>
+    <h1>Deployment</h1>
+    <p class="lead">How to ship webauthn-passkey to production, from single-server VPS to serverless edge.</p>
+
+    <h2 id="production-checklist">Production checklist</h2>
+    <ul>
+      <li>✅ Serve over HTTPS with a valid certificate</li>
+      <li>✅ Replace <code>MemoryStorage</code> with a persistent backend (Postgres/Redis/Mongo)</li>
+      <li>✅ Set <code>origin</code> to your actual production origin(s)</li>
+      <li>✅ Add rate limiting to all <code>/options</code> and <code>/verify</code> endpoints</li>
+      <li>✅ Configure CORS if the frontend is on a different subdomain</li>
+      <li>✅ Enable HSTS and secure cookies</li>
+      <li>✅ Set up structured logging for auth events</li>
+    </ul>
+
+    <h2 id="express-prod">Express in production</h2>
+<pre><code>const express = require('express');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const { WebAuthn, ExpressAdapter } = require('webauthn-passkey');
+const { PrismaStorage } = require('./storage/PrismaStorage');
+
+const app = express();
+app.use(helmet());
+app.use(express.json({ limit: '10kb' }));
+
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+  challengeTimeout: 60000,
+});
+
+const limiter = rateLimit({ windowMs: 60_000, max: 20 });
+app.use('/api/register', limiter);
+app.use('/api/login', limiter);
+
+app.use('/api', new ExpressAdapter(wa).router(express));
+
+app.listen(process.env.PORT || 3000);</code></pre>
+
+    <h2 id="nextjs">Next.js (App Router)</h2>
+<pre><code>// app/api/webauthn/[...slug]/route.js
+import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
+import { Hono } from 'hono';
+import { handle } from 'hono/vercel';
+import { PrismaStorage } from '@/lib/PrismaStorage';
+
+const app = new Hono();
+const wa = new WebAuthn({
+  rpName: 'My Next App',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+});
+new HonoAdapter(wa).mount(app, '/api/webauthn');
+
+export const GET = handle(app);
+export const POST = handle(app);</code></pre>
+
+    <h2 id="cloudflare">Cloudflare Workers</h2>
+<pre><code>import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
+import { Hono } from 'hono';
+import { D1Storage } from './D1Storage';
+
+export default {
+  async fetch(req, env) {
+    const app = new Hono();
+    const wa = new WebAuthn({
+      rpName: 'My App',
+      rpId: 'example.com',
+      origin: 'https://example.com',
+      storage: new D1Storage(env.DB),
+    });
+    new HonoAdapter(wa).mount(app);
+    return app.fetch(req);
+  },
+};</code></pre>
+
+    <h2 id="vercel">Vercel (Node runtime)</h2>
+<pre><code>// api/webauthn/[...slug].js
+const { WebAuthn, HonoAdapter } = require('webauthn-passkey');
+const { Hono } = require('hono');
+const { handle } = require('hono/vercel');
+const { RedisStorage } = require('../../lib/RedisStorage');
+
+const app = new Hono();
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new RedisStorage(/* redis client */),
+});
+new HonoAdapter(wa).mount(app, '/api/webauthn');
+
+module.exports = handle(app);</code></pre>
+
+    <h2 id="aws-lambda">AWS Lambda</h2>
+<pre><code>const { WebAuthn, NodeAdapter } = require('webauthn-passkey');
+const { DynamoStorage } = require('./DynamoStorage');
+
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new DynamoStorage(),
+});
+const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
+
+exports.handler = async (event) => {
+  // Bridge API Gateway event → req/res
+  // Or use @vendia/serverless-express for a cleaner integration
+};</code></pre>
+
+    <h2 id="docker">Docker</h2>
+<pre><code>FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+EXPOSE 3000
+CMD ["node", "server.js"]</code></pre>
+
+    <h2 id="env">Environment variables</h2>
+    <table>
+      <thead><tr><th>Variable</th><th>Example</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>RP_NAME</code></td><td>My App</td><td>Human-readable app name</td></tr>
+        <tr><td><code>RP_ID</code></td><td>example.com</td><td>Registrable domain</td></tr>
+        <tr><td><code>ORIGIN</code></td><td>https://example.com</td><td>Exact origin(s), comma-separated for multiple</td></tr>
+        <tr><td><code>DATABASE_URL</code></td><td>postgres://...</td><td>Your storage backend</td></tr>
+        <tr><td><code>SESSION_SECRET</code></td><td>...</td><td>Session signing key</td></tr>
+      </tbody>
+    </table>
+
+    <footer class="footer"><p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p></footer>
+  </main>
+  <script src="./assets/script.js"></script>
+  <script src="./assets/search.js"></script>
+</body>
+</html>
