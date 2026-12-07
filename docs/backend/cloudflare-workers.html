@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloudflare Workers — webauthn-passkey</title>
+  <meta name="description" content="Deploy webauthn-passkey to Cloudflare Workers with D1 or KV storage. Global low-latency passkey auth." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="express.html">Backend</a>
+        <span class="sep">›</span>
+        Cloudflare Workers
+      </p>
+
+      <h1>Cloudflare Workers</h1>
+      <p class="lead">
+        Deploy passkey authentication to the edge. Every request runs close to
+        the user — under 50ms response times worldwide. Use the Hono adapter
+        with Cloudflare D1 or KV for storage.
+      </p>
+
+      <div class="callout warning">
+        <p class="callout-title">⚠️ Cloudflare Workers is not Node.js</p>
+        <p>
+          Workers run on the V8 runtime, not Node. That means no
+          <code>fs</code>, no <code>crypto.createPublicKey</code>. But
+          <code>webauthn-passkey</code> uses only the standard Web Crypto API
+          (which Workers support natively), so it works out of the box.
+        </p>
+      </div>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install hono webauthn-passkey</code></pre>
+      <pre data-lang="bash"><code>npm install -D wrangler</code></pre>
+
+      <h2 id="wrangler">Wrangler configuration</h2>
+
+      <pre data-lang="javascript"><code>// wrangler.toml
+name = "passkey-auth"
+main = "src/index.js"
+compatibility_date = "2024-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# D1 database
+[[d1_databases]]
+binding = "DB"
+database_name = "passkey-db"
+database_id = "your-database-id"
+
+# KV namespace (alternative to D1)
+[[kv_namespaces]]
+binding = "KV"
+id = "your-kv-id"</code></pre>
+
+      <div class="callout info">
+        <p class="callout-title">nodejs_compat flag</p>
+        <p>
+          The <code>nodejs_compat</code> compatibility flag lets
+          <code>webauthn-passkey</code> use its Node-compatible APIs inside
+          Workers. Without it, you'd need to polyfill <code>crypto</code>.
+        </p>
+      </div>
+
+      <h2 id="d1-storage">D1 storage adapter</h2>
+
+      <pre data-lang="javascript"><code>// src/D1Storage.js
+import { StorageAdapter } from 'webauthn-passkey';
+
+export class D1Storage extends StorageAdapter {
+  constructor(db) {
+    super();
+    this.db = db;
+  }
+
+  async getUserByUsername(username) {
+    const user = await this.db
+      .prepare('SELECT * FROM users WHERE username = ?')
+      .bind(username)
+      .first();
+    if (!user) return null;
+
+    const creds = await this.db
+      .prepare('SELECT * FROM credentials WHERE user_id = ?')
+      .bind(user.id)
+      .all();
+
+    return {
+      id: new Uint8Array(user.id),
+      username: user.username,
+      credentials: creds.results.map((c) => ({
+        id: new Uint8Array(c.id),
+        publicKey: new Uint8Array(c.public_key),
+        counter: c.counter,
+      })),
+    };
+  }
+
+  async saveUser({ id, username }) {
+    await this.db
+      .prepare('INSERT INTO users (id, username) VALUES (?, ?)')
+      .bind(id, username)
+      .run();
+    return { id, username, credentials: [] };
+  }
+
+  async saveCredential({ username, credentialId, publicKey, counter }) {
+    const user = await this.db
+      .prepare('SELECT id FROM users WHERE username = ?')
+      .bind(username)
+      .first();
+    await this.db
+      .prepare('INSERT INTO credentials (id, user_id, public_key, counter) VALUES (?, ?, ?, ?)')
+      .bind(credentialId, user.id, publicKey, counter)
+      .run();
+  }
+
+  async updateCredentialCounter(username, credentialId, counter) {
+    await this.db
+      .prepare('UPDATE credentials SET counter = ? WHERE id = ?')
+      .bind(counter, credentialId)
+      .run();
+  }
+
+  async saveChallenge(key, data) {
+    await this.db
+      .prepare('INSERT OR REPLACE INTO challenges (key, challenge, username, type, expires_at) VALUES (?, ?, ?, ?, ?)')
+      .bind(key, data.challenge, data.username, data.type, data.expiresAt)
+      .run();
+  }
+
+  async consumeChallenge(key) {
+    const row = await this.db
+      .prepare('SELECT * FROM challenges WHERE key = ?')
+      .bind(key)
+      .first();
+    if (!row) return null;
+    await this.db.prepare('DELETE FROM challenges WHERE key = ?').bind(key).run();
+    if (row.expires_at < Date.now()) return null;
+    return {
+      challenge: row.challenge,
+      username: row.username,
+      type: row.type,
+      expiresAt: row.expires_at,
+    };
+  }
+}</code></pre>
+
+      <h2 id="schema">Database schema</h2>
+      <p>
+        Create the tables via Wrangler:
+      </p>
+
+      <pre data-lang="bash"><code>wrangler d1 execute passkey-db --file=./schema.sql</code></pre>
+
+      <pre data-lang="sql"><code>-- schema.sql
+CREATE TABLE IF NOT EXISTS users (
+  id BLOB PRIMARY KEY,
+  username TEXT UNIQUE NOT NULL,
+  created_at INTEGER DEFAULT (unixepoch())
+);
+
+CREATE TABLE IF NOT EXISTS credentials (
+  id BLOB PRIMARY KEY,
+  user_id BLOB NOT NULL,
+  public_key BLOB NOT NULL,
+  counter INTEGER DEFAULT 0,
+  created_at INTEGER DEFAULT (unixepoch()),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS challenges (
+  key TEXT PRIMARY KEY,
+  challenge TEXT NOT NULL,
+  username TEXT NOT NULL,
+  type TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_challenges_expires ON challenges(expires_at);</code></pre>
+
+      <h2 id="worker">The Worker</h2>
+
+      <pre data-lang="javascript"><code>// src/index.js
+import { Hono } from 'hono';
+import {
+  WebAuthn,
+  HonoAdapter,
+} from 'webauthn-passkey';
+import { D1Storage } from './D1Storage';
+
+export default {
+  async fetch(req, env) {
+    const app = new Hono();
+
+    const wa = new WebAuthn({
+      rpName: 'Liora Addo',
+      rpId: 'example.com',
+      origin: 'https://example.com',
+      storage: new D1Storage(env.DB),
+      challengeTimeout: 60000,
+    });
+
+    new HonoAdapter(wa).mount(app, '/api');
+
+    return app.fetch(req);
+  },
+};</code></pre>
+
+      <h2 id="deploy">Deploy</h2>
+
+      <pre data-lang="bash"><code>wrangler deploy</code></pre>
+
+      <h2 id="kv-storage">KV storage alternative</h2>
+      <p>
+        If you prefer KV over D1 (simpler, but eventual consistency), use
+        this adapter:
+      </p>
+
+      <pre data-lang="javascript"><code>// src/KVStorage.js
+import { StorageAdapter } from 'webauthn-passkey';
+
+export class KVStorage extends StorageAdapter {
+  constructor(kv) {
+    super();
+    this.kv = kv;
+  }
+
+  async getUserByUsername(username) {
+    const raw = await this.kv.get(`user:${username}`);
+    if (!raw) return null;
+    const u = JSON.parse(raw);
+    return {
+      id: new Uint8Array(u.id),
+      username: u.username,
+      credentials: u.credentials.map((c) => ({
+        id: new Uint8Array(c.id),
+        publicKey: new Uint8Array(c.publicKey),
+        counter: c.counter,
+      })),
+    };
+  }
+
+  async saveUser({ id, username }) {
+    const user = {
+      id: Array.from(id),
+      username,
+      credentials: [],
+    };
+    await this.kv.put(`user:${username}`, JSON.stringify(user));
+    return { id, username, credentials: [] };
+  }
+
+  async saveCredential({ username, credentialId, publicKey, counter }) {
+    const raw = await this.kv.get(`user:${username}`);
+    if (!raw) throw new Error('User not found');
+    const u = JSON.parse(raw);
+    u.credentials.push({
+      id: Array.from(credentialId),
+      publicKey: Array.from(publicKey),
+      counter,
+    });
+    await this.kv.put(`user:${username}`, JSON.stringify(u));
+  }
+
+  async updateCredentialCounter(username, credentialId, counter) {
+    const raw = await this.kv.get(`user:${username}`);
+    if (!raw) return;
+    const u = JSON.parse(raw);
+    const cred = u.credentials.find(
+      (c) => Buffer.from(c.id).equals(credentialId)
+    );
+    if (cred) cred.counter = counter;
+    await this.kv.put(`user:${username}`, JSON.stringify(u));
+  }
+
+  async saveChallenge(key, data) {
+    const ttl = Math.max(Math.ceil((data.expiresAt - Date.now()) / 1000), 60);
+    await this.kv.put(`challenge:${key}`, JSON.stringify(data), {
+      expirationTtl: ttl,
+    });
+  }
+
+  async consumeChallenge(key) {
+    const raw = await this.kv.get(`challenge:${key}`);
+    if (!raw) return null;
+    await this.kv.delete(`challenge:${key}`);
+    const data = JSON.parse(raw);
+    if (data.expiresAt < Date.now()) return null;
+    return data;
+  }
+}</code></pre>
+
+      <div class="callout warning">
+        <p class="callout-title">KV eventual consistency</p>
+        <p>
+          KV has <strong>eventual consistency</strong> — a challenge written
+          in one region may not be visible in another for up to 60 seconds.
+          For WebAuthn's single-use, short-lived challenges, this can cause
+          failures. <strong>Prefer D1</strong> for challenge storage, or use
+          Durable Objects for strict consistency.
+        </p>
+      </div>
+
+      <h2 id="durable-objects">Durable Objects (strict consistency)</h2>
+      <p>
+        For guaranteed consistency across the globe, use Durable Objects.
+        Each user gets a single Durable Object instance that handles their
+        challenges and credentials:
+      </p>
+
+      <pre data-lang="javascript"><code>// src/PasskeyDO.js
+export class PasskeyDO {
+  constructor(state, env) {
+    this.state = state;
+    this.storage = state.storage;
+  }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    const action = url.pathname.slice(1);
+
+    if (action === 'get') {
+      const data = await this.storage.get(url.searchParams.get('username'));
+      return Response.json(data || null);
+    }
+
+    if (action === 'put') {
+      const body = await req.json();
+      await this.storage.put(body.username, body.data);
+      return Response.json({ ok: true });
+    }
+
+    return new Response('Not found', { status: 404 });
+  }
+}</code></pre>
+
+      <h2 id="production">Production configuration</h2>
+
+      <pre data-lang="javascript"><code>// src/index.js
+import { Hono } from 'hono';
+import { secureHeaders } from 'hono/secure-headers';
+import { cors } from 'hono/cors';
+import {
+  WebAuthn, HonoAdapter, WebAuthnError,
+} from 'webauthn-passkey';
+import { D1Storage } from './D1Storage';
+
+export default {
+  async fetch(req, env) {
+    const app = new Hono();
+
+    app.use('*', secureHeaders());
+    app.use('/api/*', cors({
+      origin: env.APP_ORIGIN || 'https://example.com',
+      credentials: true,
+    }));
+
+    const wa = new WebAuthn({
+      rpName: 'Liora Addo',
+      rpId: env.RP_ID || 'example.com',
+      origin: env.ORIGIN || 'https://example.com',
+      storage: new D1Storage(env.DB),
+    });
+
+    new HonoAdapter(wa).mount(app, '/api');
+
+    app.onError((err, c) => {
+      if (err instanceof WebAuthnError) {
+        return c.json({ error: err.message, code: err.code }, err.statusCode);
+      }
+      console.error(err);
+      return c.json({ error: 'Internal error' }, 500);
+    });
+
+    return app.fetch(req);
+  },
+};</code></pre>
+
+      <p>Set secrets via Wrangler:</p>
+      <pre data-lang="bash"><code>wrangler secret put RP_ID
+wrangler secret put ORIGIN
+wrangler secret put APP_ORIGIN</code></pre>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="aws-lambda.html">AWS Lambda</a> — AWS serverless</li>
+        <li><a href="hono.html">Hono</a> — the framework powering this setup</li>
+        <li><a href="../reference/storage.html">Storage backends</a></li>
+        <li><a href="../guides/security.html">Security guide</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

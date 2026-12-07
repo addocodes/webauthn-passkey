@@ -1,127 +1,172 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>webauthn-passkey — Documentation</title>
-  <meta name="description" content="Class-based, framework-agnostic WebAuthn/Passkey library for Node.js and the browser.">
-  <link rel="stylesheet" href="assets/style.css">
-  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>webauthn-passkey — Passwordless Auth for Any Stack</title>
+  <meta name="description" content="Class-based, framework-agnostic WebAuthn/Passkey library for Node.js backends and every browser frontend. Zero runtime dependencies. CJS, ESM, UMD, TypeScript." />
+  <meta property="og:title" content="webauthn-passkey" />
+  <meta property="og:description" content="Passwordless authentication for Express, Fastify, Koa, Hono, Next.js, Nuxt, Cloudflare, Lambda — and every frontend framework." />
+  <meta property="og:type" content="website" />
+  <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
-  <header class="header">
-    <button class="menu-toggle" aria-label="Menu" type="button">☰</button>
-    <a href="index.html" class="header-brand">
-      <span class="logo">WP</span>
-      webauthn-passkey
-    </a>
-    <nav class="header-nav">
-      <a href="getting-started.html">Get Started</a>
-      <a href="backend-api.html">API</a>
-      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
-    </nav>
-  </header>
-
-  <aside class="sidebar">
-    <h3>Getting Started</h3>
-    <ul>
-      <li><a href="index.html">Overview</a></li>
-      <li><a href="getting-started.html">Quick Start</a></li>
-      <li><a href="installation.html">Installation</a></li>
-      <li><a href="core-concepts.html">Core Concepts</a></li>
-    </ul>
-
-    <h3>API Reference</h3>
-    <ul>
-      <li><a href="backend-api.html">Backend API</a></li>
-      <li><a href="frontend-api.html">Frontend API</a></li>
-      <li><a href="adapters.html">Adapters</a></li>
-      <li><a href="storage.html">Storage</a></li>
-      <li><a href="errors.html">Errors</a></li>
-      <li><a href="core-module.html">Core Module</a></li>
-    </ul>
-
-    <h3>Guides</h3>
-    <ul>
-      <li><a href="security.html">Security</a></li>
-      <li><a href="deployment.html">Deployment</a></li>
-      <li><a href="testing.html">Testing</a></li>
-      <li><a href="typescript.html">TypeScript</a></li>
-    </ul>
-
-    <h3>Help</h3>
-    <ul>
-      <li><a href="migration.html">Migration</a></li>
-      <li><a href="troubleshooting.html">Troubleshooting</a></li>
-      <li><a href="faq.html">FAQ</a></li>
-      <li><a href="changelog.html">Changelog</a></li>
-    </ul>
-  </aside>
-
   <main class="main">
-    <h1>webauthn-passkey</h1>
-    <p class="lead">
-      A class-based, framework-agnostic WebAuthn/Passkey library for Node.js backends
-      and browser frontends. Zero runtime dependencies. CJS, ESM, UMD, and TypeScript.
-    </p>
+    <div class="main-inner">
 
-    <div class="callout info">
-      <p class="callout-title">Highlights</p>
-      <p>
-        Works with <strong>Express, Fastify, Koa, Hono, raw Node</strong> on the backend
-        and any frontend framework — React, Vue, Svelte, Angular, Solid, or vanilla JS.
-      </p>
-    </div>
+      <!-- ============================================================ -->
+      <!-- HERO                                                          -->
+      <!-- ============================================================ -->
+      <section class="hero">
+        <div class="badges">
+          <img src="https://img.shields.io/npm/v/webauthn-passkey.svg" alt="npm version" />
+          <img src="https://img.shields.io/npm/dm/webauthn-passkey.svg" alt="npm downloads" />
+          <img src="https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg" alt="Node 18+" />
+          <img src="https://img.shields.io/badge/dependencies-0-brightgreen.svg" alt="Zero deps" />
+          <img src="https://img.shields.io/badge/TypeScript-ready-blue.svg" alt="TypeScript ready" />
+          <img src="https://img.shields.io/badge/license-MIT-yellow.svg" alt="MIT License" />
+        </div>
 
-    <h2 id="features">Features</h2>
+        <h1>Passwordless auth for any stack</h1>
+        <p class="lead">
+          One class-based library for WebAuthn/Passkeys across every Node backend
+          and every browser framework. Zero runtime dependencies. Full TypeScript.
+          CJS, ESM, and UMD builds.
+        </p>
 
-    <div class="card-grid">
-      <div class="card">
-        <h3>Full WebAuthn Level 2/3</h3>
-        <p>Challenges, origins, rpId, clientDataJSON, signatures — all verified.</p>
-      </div>
-      <div class="card">
-        <h3>Class-based design</h3>
-        <p>Every layer is a class you can extend — no function soup.</p>
-      </div>
-      <div class="card">
-        <h3>Framework-agnostic</h3>
-        <p>The core <code>WebAuthn</code> never touches <code>req</code>/<code>res</code>.</p>
-      </div>
-      <div class="card">
-        <h3>5 built-in adapters</h3>
-        <p>Express, Fastify, Koa, Hono, raw Node — one-liner integration.</p>
-      </div>
-      <div class="card">
-        <h3>Any frontend</h3>
-        <p><code>WebAuthnClient</code> has zero framework imports.</p>
-      </div>
-      <div class="card">
-        <h3>CJS + ESM + UMD</h3>
-        <p>Works in Node, bundlers, and <code>&lt;script&gt;</code> tags.</p>
-      </div>
-      <div class="card">
-        <h3>TypeScript-first</h3>
-        <p>Full <code>.d.ts</code> next to every module.</p>
-      </div>
-      <div class="card">
-        <h3>Pluggable storage</h3>
-        <p>In-memory, Postgres, Redis, Mongo, D1 — bring your own.</p>
-      </div>
-      <div class="card">
-        <h3>Zero dependencies</h3>
-        <p>Only Node built-ins: <code>crypto</code>, <code>http</code>, <code>fs</code>, <code>path</code>.</p>
-      </div>
-    </div>
+        <div class="install-snippet">
+          <span class="prompt">$</span>
+          <span class="cmd">npm install webauthn-passkey</span>
+        </div>
 
-    <h2 id="quick-start">Quick Start</h2>
+        <div class="hero-cta">
+          <a href="getting-started.html" class="btn-hero primary">Get Started →</a>
+          <a href="backend/express.html" class="btn-hero secondary">Express example</a>
+          <a href="frontend/react.html" class="btn-hero secondary">React example</a>
+        </div>
+      </section>
 
-    <h3>1. Install</h3>
-    <pre><code>npm install webauthn-passkey</code></pre>
+      <!-- ============================================================ -->
+      <!-- WHAT IT DOES                                                  -->
+      <!-- ============================================================ -->
+      <section>
+        <div class="section-intro">
+          <h2>What it does</h2>
+          <p>
+            Verifies WebAuthn Level 2/3 responses — challenges, origins, rpIdHash,
+            clientDataJSON, signatures, counter regression — using only Node's
+            built-in <code>crypto</code> module. No third-party crypto, no WASM,
+            no native bindings.
+          </p>
+        </div>
 
-    <h3>2. Backend (Express)</h3>
-<pre><code>const express = require('express');
-const { WebAuthn, MemoryStorage, ExpressAdapter } = require('webauthn-passkey');
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h4>🔐 Full spec verification</h4>
+            <p>Challenges, origins, rpId, clientDataJSON, authenticatorData, signatures, counters.</p>
+          </div>
+          <div class="feature-item">
+            <h4>🧩 Class-based design</h4>
+            <p>Every layer is a class you can extend: <code>WebAuthn</code>, <code>Core</code>, <code>StorageAdapter</code>, adapters.</p>
+          </div>
+          <div class="feature-item">
+            <h4>🎯 Framework-agnostic core</h4>
+            <p><code>WebAuthn</code> never touches <code>req</code>/<code>res</code>. Adapters translate.</p>
+          </div>
+          <div class="feature-item">
+            <h4>🚀 5 backend adapters built-in</h4>
+            <p>Express, Fastify, Koa, Hono, raw Node <code>http</code> — one-liner integration.</p>
+          </div>
+          <div class="feature-item">
+            <h4>🌐 Any frontend framework</h4>
+            <p><code>WebAuthnClient</code> has zero framework imports. Works with React, Vue, Svelte, Angular, Solid, Astro, Qwik, Preact, vanilla.</p>
+          </div>
+          <div class="feature-item">
+            <h4>📦 CJS + ESM + UMD</h4>
+            <p>Node <code>require()</code>, bundler <code>import</code>, and <code>&lt;script&gt;</code> tags — all supported.</p>
+          </div>
+          <div class="feature-item">
+            <h4>🟦 TypeScript-first</h4>
+            <p>Full <code>.d.ts</code> next to every JS module. No <code>@types/*</code> needed.</p>
+          </div>
+          <div class="feature-item">
+            <h4>🔌 Pluggable storage</h4>
+            <p>In-memory, Postgres/Prisma, Redis, MongoDB, Cloudflare D1 — bring your own.</p>
+          </div>
+          <div class="feature-item">
+            <h4>⚡ Zero runtime deps</h4>
+            <p>Only Node built-ins: <code>crypto</code>, <code>http</code>, <code>fs</code>, <code>path</code>.</p>
+          </div>
+          <div class="feature-item">
+            <h4>🔑 ES256 + RS256</h4>
+            <p>Full Windows Hello compatibility, plus every platform authenticator.</p>
+          </div>
+          <div class="feature-item">
+            <h4>📱 Cross-device</h4>
+            <p>Scan a QR code with your phone, authenticate with Face ID — works out of the box.</p>
+          </div>
+          <div class="feature-item">
+            <h4>🛡️ Production-ready</h4>
+            <p>Counter regression detection, single-use challenges, strict origin checks.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- WHY PASSKEYS                                                  -->
+      <!-- ============================================================ -->
+      <section>
+        <div class="section-intro">
+          <h2>Why passkeys?</h2>
+          <p>
+            Passwords are phishable, reusable, and transmitted to servers on every
+            login. Passkeys are bound to the origin, never leave the device, and
+            can't be replayed.
+          </p>
+        </div>
+
+        <table>
+          <thead>
+            <tr><th>Property</th><th>Password</th><th>Passkey</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Phishable</td><td>Yes</td><td>No</td></tr>
+            <tr><td>Reusable across sites</td><td>Yes (bad UX)</td><td>No (per-origin)</td></tr>
+            <tr><td>Transmitted to server</td><td>Yes</td><td>No (only public key)</td></tr>
+            <tr><td>Server can be breached</td><td>Password dump</td><td>Only public keys leak</td></tr>
+            <tr><td>User effort</td><td>Memorize</td><td>Biometrics (Touch ID, Face ID)</td></tr>
+            <tr><td>Cross-device</td><td>Manual sync</td><td>Cloud-synced (iCloud, Google)</td></tr>
+            <tr><td>Replay attack</td><td>Possible</td><td>Impossible (single-use challenge)</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- QUICK START                                                   -->
+      <!-- ============================================================ -->
+      <section>
+        <div class="section-intro">
+          <h2>Quick start</h2>
+          <p>From zero to a working passkey login in under 10 minutes.</p>
+        </div>
+
+        <h3>1. Backend — any framework</h3>
+        <p>
+          The <code>WebAuthn</code> class is framework-agnostic. Pick an adapter
+          for your framework, or use the base class directly.
+        </p>
+
+        <div class="code-tabs" data-group="quick-backend">
+          <button class="code-tab active" data-target="be-express">Express</button>
+          <button class="code-tab" data-target="be-fastify">Fastify</button>
+          <button class="code-tab" data-target="be-hono">Hono</button>
+        </div>
+        <div class="code-tab-pane">
+          <div class="code-tab-content active" id="be-express">
+            <pre data-lang="javascript"><code>const express = require('express');
+const {
+  WebAuthn, MemoryStorage, ExpressAdapter,
+} = require('webauthn-passkey');
 
 const app = express();
 app.use(express.json());
@@ -135,88 +180,415 @@ const wa = new WebAuthn({
 
 app.use('/api', new ExpressAdapter(wa).router(express));
 app.listen(3000);</code></pre>
+          </div>
+          <div class="code-tab-content" id="be-fastify">
+            <pre data-lang="javascript"><code>const fastify = require('fastify')();
+const {
+  WebAuthn, MemoryStorage, FastifyAdapter,
+} = require('webauthn-passkey');
 
-    <h3>3. Frontend (any framework)</h3>
-<pre><code>import { WebAuthnClient } from 'webauthn-passkey/frontend';
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+fastify.register(
+  (f) => new FastifyAdapter(wa).register(f),
+  { prefix: '/api' }
+);
+
+fastify.listen({ port: 3000 });</code></pre>
+          </div>
+          <div class="code-tab-content" id="be-hono">
+            <pre data-lang="javascript"><code>const { Hono } = require('hono');
+const { serve } = require('@hono/node-server');
+const {
+  WebAuthn, MemoryStorage, HonoAdapter,
+} = require('webauthn-passkey');
+
+const app = new Hono();
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+serve({ fetch: app.fetch, port: 3000 });</code></pre>
+          </div>
+        </div>
+
+        <h3 style="margin-top: 2rem;">2. Frontend — any framework</h3>
+        <p>
+          <code>WebAuthnClient</code> has no framework imports. It works with
+          React, Vue, Svelte, Angular, Solid, Preact, Qwik, Astro, and plain
+          vanilla JS.
+        </p>
+
+        <div class="code-tabs" data-group="quick-frontend">
+          <button class="code-tab active" data-target="fe-react">React</button>
+          <button class="code-tab" data-target="fe-vue">Vue</button>
+          <button class="code-tab" data-target="fe-svelte">Svelte</button>
+          <button class="code-tab" data-target="fe-vanilla">Vanilla</button>
+        </div>
+        <div class="code-tab-pane">
+          <div class="code-tab-content active" id="fe-react">
+            <pre data-lang="javascript"><code>import { useMemo, useState } from 'react';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+export function usePasskey() {
+  const [loading, setLoading] = useState(false);
+  const client = useMemo(() => new WebAuthnClient({
+    endpoints: {
+      registerOptions: (u) =>
+        `/api/register/options?username=${u}`,
+      registerVerify: () => '/api/register/verify',
+      loginOptions: (u) =>
+        `/api/login/options?username=${u}`,
+      loginVerify: () => '/api/login/verify',
+    },
+  }), []);
+
+  return { client, loading, setLoading };
+}</code></pre>
+          </div>
+          <div class="code-tab-content" id="fe-vue">
+            <pre data-lang="javascript"><code>&lt;script setup&gt;
+import { ref } from 'vue';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
 
 const auth = new WebAuthnClient({
   endpoints: {
-    registerOptions: (u) => `/api/register/options?username=${encodeURIComponent(u)}`,
+    registerOptions: (u) =>
+      `/api/register/options?username=${u}`,
     registerVerify: () => '/api/register/verify',
-    loginOptions: (u) => `/api/login/options?username=${encodeURIComponent(u)}`,
+    loginOptions: (u) =>
+      `/api/login/options?username=${u}`,
     loginVerify: () => '/api/login/verify',
   },
 });
 
-await auth.register('Liora Addo');
-await auth.login('Liora Addo');</code></pre>
+const username = ref('liora');
+async function register() {
+  await auth.register(username.value);
+}
+&lt;/script&gt;</code></pre>
+          </div>
+          <div class="code-tab-content" id="fe-svelte">
+            <pre data-lang="javascript"><code>&lt;script&gt;
+  import { WebAuthnClient } from 'webauthn-passkey/frontend';
 
-    <div class="callout success">
-      <p class="callout-title">✅ That's it.</p>
-      <p>The browser prompts for biometrics. The server verifies cryptographically. You're passwordless.</p>
+  const auth = new WebAuthnClient({
+    endpoints: {
+      registerOptions: (u) =>
+        `/api/register/options?username=${u}`,
+      registerVerify: () => '/api/register/verify',
+      loginOptions: (u) =>
+        `/api/login/options?username=${u}`,
+      loginVerify: () => '/api/login/verify',
+    },
+  });
+
+  let username = 'liora';
+  async function register() {
+    await auth.register(username);
+  }
+&lt;/script&gt;</code></pre>
+          </div>
+          <div class="code-tab-content" id="fe-vanilla">
+            <pre data-lang="javascript"><code>// Load UMD build first:
+// &lt;script src="/vendor/webauthn-passkey/frontend.umd.js"&gt;
+
+const auth = new WebAuthnPasskey.WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) =>
+      `/api/register/options?username=${u}`,
+    registerVerify: () => '/api/register/verify',
+    loginOptions: (u) =>
+      `/api/login/options?username=${u}`,
+    loginVerify: () => '/api/login/verify',
+  },
+});
+
+await auth.register('liora');
+await auth.login('liora');</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- BACKEND INTEGRATIONS                                          -->
+      <!-- ============================================================ -->
+      <section>
+        <div class="section-intro">
+          <h2>Backend integrations</h2>
+          <p>
+            One class, eleven runtimes. Pick your framework — the core verification
+            logic is identical everywhere.
+          </p>
+        </div>
+
+        <div class="card-grid">
+          <a class="card" href="backend/express.html">
+            <span class="grid-item-icon">🚂</span>
+            <h3>Express</h3>
+            <p>The most popular Node framework. One-line router integration.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="backend/fastify.html">
+            <span class="grid-item-icon">⚡</span>
+            <h3>Fastify</h3>
+            <p>High-performance framework. Plugin-based mounting.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="backend/koa.html">
+            <span class="grid-item-icon">🌊</span>
+            <h3>Koa</h3>
+            <p>Modern middleware stack from the Express team.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="backend/hono.html">
+            <span class="grid-item-icon">🔥</span>
+            <h3>Hono</h3>
+            <p>Ultrafast, edge-ready. Runs on Node, Deno, Bun, Workers.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="backend/node-http.html">
+            <span class="grid-item-icon">🟢</span>
+            <h3>Raw Node http</h3>
+            <p>No framework at all. Perfect for serverless or microservices.</p>
+            <span class="badge badge-medium">Medium</span>
+          </a>
+          <a class="card" href="backend/nextjs.html">
+            <span class="grid-item-icon">▲</span>
+            <h3>Next.js</h3>
+            <p>App Router + Hono adapter. Route handlers, edge runtime ready.</p>
+            <span class="badge badge-medium">Medium</span>
+          </a>
+          <a class="card" href="backend/nuxt.html">
+            <span class="grid-item-icon">💚</span>
+            <h3>Nuxt 3</h3>
+            <p>Nitro server routes + Node adapter. File-based routing.</p>
+            <span class="badge badge-medium">Medium</span>
+          </a>
+          <a class="card" href="backend/cloudflare-workers.html">
+            <span class="grid-item-icon">☁️</span>
+            <h3>Cloudflare Workers</h3>
+            <p>Edge runtime with D1 or KV storage. Global low-latency auth.</p>
+            <span class="badge badge-advanced">Advanced</span>
+          </a>
+          <a class="card" href="backend/aws-lambda.html">
+            <span class="grid-item-icon">λ</span>
+            <h3>AWS Lambda</h3>
+            <p>Serverless functions with API Gateway or Function URLs.</p>
+            <span class="badge badge-advanced">Advanced</span>
+          </a>
+          <a class="card" href="backend/deno.html">
+            <span class="grid-item-icon">🦕</span>
+            <h3>Deno</h3>
+            <p>Native TypeScript, secure by default. Works via <code>npm:</code> imports.</p>
+            <span class="badge badge-medium">Medium</span>
+          </a>
+          <a class="card" href="backend/bun.html">
+            <span class="grid-item-icon">🥟</span>
+            <h3>Bun</h3>
+            <p>All-in-one JS runtime. Drop-in Node compatibility.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- FRONTEND INTEGRATIONS                                         -->
+      <!-- ============================================================ -->
+      <section>
+        <div class="section-intro">
+          <h2>Frontend integrations</h2>
+          <p>
+            <code>WebAuthnClient</code> has zero framework dependencies. Drop it
+            into any modern stack, or load it via <code>&lt;script&gt;</code> tag.
+          </p>
+        </div>
+
+        <div class="card-grid">
+          <a class="card" href="frontend/vanilla.html">
+            <span class="grid-item-icon">📜</span>
+            <h3>Vanilla (no bundler)</h3>
+            <p>Plain HTML + JS. No build step, no <code>npm install</code> in the browser.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="frontend/bundler.html">
+            <span class="grid-item-icon">📦</span>
+            <h3>With a bundler</h3>
+            <p>Vite, Webpack, Rollup, esbuild. <code>import</code> syntax, tree-shaking.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="frontend/react.html">
+            <span class="grid-item-icon">⚛️</span>
+            <h3>React</h3>
+            <p>Hook + component pattern with <code>useMemo</code> and <code>useState</code>.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="frontend/vue.html">
+            <span class="grid-item-icon">💚</span>
+            <h3>Vue 3</h3>
+            <p>Composition API with <code>&lt;script setup&gt;</code>.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="frontend/svelte.html">
+            <span class="grid-item-icon">🔥</span>
+            <h3>Svelte / SvelteKit</h3>
+            <p>Reactive stores + <code>+page.svelte</code> routes.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="frontend/angular.html">
+            <span class="grid-item-icon">🅰️</span>
+            <h3>Angular</h3>
+            <p>Injectable service + components with RxJS-friendly async.</p>
+            <span class="badge badge-medium">Medium</span>
+          </a>
+          <a class="card" href="frontend/solid.html">
+            <span class="grid-item-icon">🔷</span>
+            <h3>SolidJS</h3>
+            <p><code>createSignal</code>-based reactive pattern.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="frontend/preact.html">
+            <span class="grid-item-icon">⚡</span>
+            <h3>Preact</h3>
+            <p>Same as React but 3 KB. Perfect for embedded widgets.</p>
+            <span class="badge badge-easy">Easy</span>
+          </a>
+          <a class="card" href="frontend/qwik.html">
+            <span class="grid-item-icon">⚙️</span>
+            <h3>Qwik</h3>
+            <p>Resumable framework. Use <code>useVisibleTask$</code> for client-side calls.</p>
+            <span class="badge badge-medium">Medium</span>
+          </a>
+          <a class="card" href="frontend/astro.html">
+            <span class="grid-item-icon">🚀</span>
+            <h3>Astro</h3>
+            <p>Islands architecture. Works with any UI framework inside.</p>
+            <span class="badge badge-medium">Medium</span>
+          </a>
+          <a class="card" href="frontend/nextjs.html">
+            <span class="grid-item-icon">▲</span>
+            <h3>Next.js</h3>
+            <p>App Router + client components + route handlers.</p>
+            <span class="badge badge-medium">Medium</span>
+          </a>
+          <a class="card" href="frontend/nuxt.html">
+            <span class="grid-item-icon">💚</span>
+            <h3>Nuxt 3</h3>
+            <p>Composables + Nitro server routes.</p>
+            <span class="badge badge-medium">Medium</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- WHY THIS LIBRARY                                              -->
+      <!-- ============================================================ -->
+      <section>
+        <div class="section-intro">
+          <h2>Why webauthn-passkey?</h2>
+          <p>How it compares to the other WebAuthn libraries in the Node ecosystem.</p>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>webauthn-passkey</th>
+              <th>@simplewebauthn</th>
+              <th>fido2-lib</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="comparison-highlight"><td>Zero runtime dependencies</td><td>✅</td><td>❌</td><td>❌</td></tr>
+            <tr class="comparison-highlight"><td>Class-based API</td><td>✅</td><td>❌ (functions)</td><td>✅</td></tr>
+            <tr><td>Framework-agnostic backend</td><td>✅</td><td>⚠️ helpers only</td><td>❌</td></tr>
+            <tr><td>Framework-agnostic frontend</td><td>✅</td><td>✅</td><td>❌</td></tr>
+            <tr class="comparison-highlight"><td>Built-in HTTP adapters</td><td>✅ 5</td><td>❌</td><td>❌</td></tr>
+            <tr><td>Storage adapter pattern</td><td>✅</td><td>⚠️</td><td>❌</td></tr>
+            <tr class="comparison-highlight"><td>CJS + ESM + UMD</td><td>✅</td><td>⚠️ partial</td><td>❌</td></tr>
+            <tr><td>Full TypeScript</td><td>✅</td><td>✅</td><td>✅</td></tr>
+            <tr><td>ES256 + RS256 support</td><td>✅</td><td>✅</td><td>✅</td></tr>
+            <tr class="comparison-highlight"><td>Serverless / Edge ready</td><td>✅</td><td>✅</td><td>⚠️</td></tr>
+            <tr><td>Attestation verification</td><td>🔜</td><td>✅</td><td>✅</td></tr>
+            <tr><td>Age / maturity</td><td>New</td><td>Mature</td><td>Mature</td></tr>
+          </tbody>
+        </table>
+
+        <div class="callout info">
+          <p class="callout-title">When to choose each</p>
+          <p>
+            <strong>webauthn-passkey</strong> — when you want zero deps, a class-based API, and built-in HTTP adapters.<br />
+            <strong>@simplewebauthn</strong> — when you need attestation verification or maximum maturity.<br />
+            <strong>fido2-lib</strong> — when you need advanced attestation formats and enterprise policies.
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- EXPLORE                                                       -->
+      <!-- ============================================================ -->
+      <section class="cta-section">
+        <h2>Explore the docs</h2>
+        <p class="lead" style="margin-bottom: 2rem;">
+          Everything you need to ship passkeys to production.
+        </p>
+
+        <div class="card-grid" style="text-align: left;">
+          <a class="card" href="getting-started.html">
+            <h3>🚀 Getting Started</h3>
+            <p>Build a working demo in 10 minutes.</p>
+          </a>
+          <a class="card" href="reference/backend-api.html">
+            <h3>📖 Backend API</h3>
+            <p>Every class and method documented.</p>
+          </a>
+          <a class="card" href="reference/frontend-api.html">
+            <h3>🎨 Frontend API</h3>
+            <p><code>WebAuthnClient</code> full reference.</p>
+          </a>
+          <a class="card" href="reference/storage.html">
+            <h3>🗄️ Storage</h3>
+            <p>Postgres, Redis, Mongo, D1, custom.</p>
+          </a>
+          <a class="card" href="guides/security.html">
+            <h3>🛡️ Security</h3>
+            <p>Threat model + production checklist.</p>
+          </a>
+          <a class="card" href="guides/deployment.html">
+            <h3>🚢 Deployment</h3>
+            <p>Vercel, Cloudflare, Lambda, Docker.</p>
+          </a>
+          <a class="card" href="guides/testing.html">
+            <h3>🧪 Testing</h3>
+            <p>Virtual authenticators, unit + E2E.</p>
+          </a>
+          <a class="card" href="guides/troubleshooting.html">
+            <h3>🔧 Troubleshooting</h3>
+            <p>Common errors and how to fix them.</p>
+          </a>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <p>
+          MIT License · Built with ❤️ for the passwordless web ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="https://npmjs.com/package/webauthn-passkey">npm</a>
+        </p>
+      </footer>
     </div>
-
-    <h2 id="explore">Explore the docs</h2>
-
-    <div class="card-grid">
-      <a class="card" href="getting-started.html">
-        <h3>→ Getting Started</h3>
-        <p>Build a working demo in 10 minutes.</p>
-      </a>
-      <a class="card" href="backend-api.html">
-        <h3>→ Backend API</h3>
-        <p>Every method, every option.</p>
-      </a>
-      <a class="card" href="frontend-api.html">
-        <h3>→ Frontend API</h3>
-        <p>Browser-side <code>WebAuthnClient</code>.</p>
-      </a>
-      <a class="card" href="adapters.html">
-        <h3>→ Adapters</h3>
-        <p>Express, Fastify, Koa, Hono, Node.</p>
-      </a>
-      <a class="card" href="storage.html">
-        <h3>→ Storage</h3>
-        <p>Postgres, Redis, Mongo, D1 examples.</p>
-      </a>
-      <a class="card" href="security.html">
-        <h3>→ Security</h3>
-        <p>What's protected and what's not.</p>
-      </a>
-    </div>
-
-    <h2 id="why">Why webauthn-passkey?</h2>
-
-    <table>
-      <thead>
-        <tr>
-          <th>Feature</th>
-          <th>webauthn-passkey</th>
-          <th>@simplewebauthn</th>
-          <th>fido2-lib</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr><td>Zero runtime deps</td><td>✅</td><td>❌</td><td>❌</td></tr>
-        <tr><td>Class-based</td><td>✅</td><td>❌</td><td>✅</td></tr>
-        <tr><td>Framework-agnostic</td><td>✅</td><td>⚠️</td><td>❌</td></tr>
-        <tr><td>HTTP adapters built-in</td><td>✅</td><td>❌</td><td>❌</td></tr>
-        <tr><td>CJS + ESM + UMD</td><td>✅</td><td>⚠️</td><td>❌</td></tr>
-        <tr><td>Full TypeScript</td><td>✅</td><td>✅</td><td>✅</td></tr>
-        <tr><td>Serverless-ready</td><td>✅</td><td>✅</td><td>⚠️</td></tr>
-      </tbody>
-    </table>
-
-    <footer class="footer">
-      <p>
-        MIT License · Built with ❤️ for the passwordless web.
-        <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
-        <a href="https://npmjs.com/package/webauthn-passkey">npm</a>
-      </p>
-    </footer>
   </main>
 
-  <script src="./assets/script.js"></script>
-  <script src="./assets/search.js"></script>
+  <script src="assets/highlight.js"></script>
+  <script src="assets/script.js"></script>
 </body>
 </html>

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TypeScript — webauthn-passkey</title>
+  <meta name="description" content="TypeScript support for webauthn-passkey: types, custom storage, recommended tsconfig." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="typescript.html">Guides</a><span class="sep">›</span>
+        TypeScript
+      </p>
+
+      <h1>TypeScript</h1>
+      <p class="lead">
+        The package ships complete <code>.d.ts</code> declarations next to
+        every module. No <code>@types/*</code> needed.
+      </p>
+
+      <h2 id="basic">Basic usage</h2>
+
+      <pre data-lang="javascript"><code>import {
+  WebAuthn,
+  MemoryStorage,
+  WebAuthnError,
+} from 'webauthn-passkey';
+
+import type {
+  RegistrationOptions,
+  AuthenticationOptions,
+  RegistrationResponse,
+  AuthenticationResponse,
+  StoredUser,
+  StoredCredential,
+} from 'webauthn-passkey';
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new MemoryStorage(),
+});
+
+const opts: RegistrationOptions = await wa.generateRegistrationOptions({
+  username: 'liora',
+  displayName: 'Liora Addo',
+});
+
+try {
+  const result = await wa.verifyRegistration({
+    challengeKey: opts.challengeKey,
+    response,
+    username: 'liora',
+  });
+  if (result.verified) console.log(result.username);
+} catch (err) {
+  if (err instanceof WebAuthnError) console.log(err.code);
+}</code></pre>
+
+      <h2 id="frontend">Frontend types</h2>
+
+      <pre data-lang="javascript"><code>import { WebAuthnClient } from 'webauthn-passkey/frontend';
+import type { ClientEndpoints, Transport } from 'webauthn-passkey/frontend';
+
+const endpoints: ClientEndpoints = {
+  registerOptions: (u: string) =&gt; `/api/register/options?username=${u}`,
+  registerVerify: () =&gt; '/api/register/verify',
+  loginOptions: (u: string) =&gt; `/api/login/options?username=${u}`,
+  loginVerify: () =&gt; '/api/login/verify',
+};
+
+const client = new WebAuthnClient({ endpoints });
+const result: { verified: true; username: string } = await client.login('liora');</code></pre>
+
+      <h2 id="custom-storage">Typed custom storage</h2>
+
+      <pre data-lang="javascript"><code>import { StorageAdapter } from 'webauthn-passkey';
+import type { StoredUser } from 'webauthn-passkey';
+import type { ChallengeRecord } from 'webauthn-passkey';
+
+export class MyStorage extends StorageAdapter {
+  async getUserByUsername(username: string): Promise&lt;StoredUser | null&gt; {
+    return null;
+  }
+
+  async saveUser({ id, username }: { id: Buffer; username: string }): Promise&lt;StoredUser&gt; {
+    return { id, username, credentials: [] };
+  }
+
+  async saveCredential(payload: {
+    username: string;
+    credentialId: Buffer;
+    publicKey: Buffer;
+    counter: number;
+  }): Promise&lt;StoredUser | void&gt; {}
+
+  async updateCredentialCounter(
+    username: string,
+    credentialId: Buffer,
+    counter: number
+  ): Promise&lt;void&gt; {}
+
+  async saveChallenge(key: string, data: ChallengeRecord): Promise&lt;void&gt; {}
+
+  async consumeChallenge(key: string): Promise&lt;ChallengeRecord | null&gt; {
+    return null;
+  }
+}</code></pre>
+
+      <h2 id="tsconfig">Recommended tsconfig.json</h2>
+
+      <pre data-lang="javascript"><code>{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "lib": ["ES2020", "DOM"]
+  }
+}</code></pre>
+
+      <div class="callout info">
+        <p class="callout-title">DOM lib required for frontend</p>
+        <p>
+          Include <code>"DOM"</code> in <code>lib</code> only for frontend
+          code. The backend doesn't need it.
+        </p>
+      </div>
+
+      <h2 id="types">Exported types</h2>
+      <table>
+        <thead><tr><th>Type</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>RegistrationOptions</code></td><td>Output of <code>generateRegistrationOptions()</code></td></tr>
+          <tr><td><code>AuthenticationOptions</code></td><td>Output of <code>generateLoginOptions()</code></td></tr>
+          <tr><td><code>RegistrationResponse</code></td><td>Browser → server registration payload</td></tr>
+          <tr><td><code>AuthenticationResponse</code></td><td>Browser → server authentication payload</td></tr>
+          <tr><td><code>StoredUser</code></td><td><code>{ id: Buffer; username: string; credentials: StoredCredential[] }</code></td></tr>
+          <tr><td><code>StoredCredential</code></td><td><code>{ id: Buffer; publicKey: Buffer; counter: number }</code></td></tr>
+          <tr><td><code>ChallengeRecord</code></td><td><code>{ challenge: string; username: string; type: 'register' | 'login'; expiresAt: number }</code></td></tr>
+          <tr><td><code>ClientEndpoints</code></td><td>Frontend endpoints object</td></tr>
+          <tr><td><code>Transport</code></td><td><code>(url: string, init?: RequestInit) =&gt; Promise&lt;any&gt;</code></td></tr>
+        </tbody>
+      </table>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

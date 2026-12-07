@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Astro — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Astro. Islands architecture, framework-agnostic client components." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="vanilla.html">Frontend</a>
+        <span class="sep">›</span>
+        Astro
+      </p>
+
+      <h1>Astro</h1>
+      <p class="lead">
+        Astro's islands architecture works perfectly with passkeys — the
+        login widget is a client-side island, everything else is static
+        HTML. Use any framework you like inside (React, Vue, Svelte, Solid)
+        or plain vanilla JS.
+      </p>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install webauthn-passkey
+# or if starting fresh
+npm create astro@latest</code></pre>
+
+      <h2 id="vanilla-island">Vanilla island</h2>
+      <p>
+        The simplest option — a plain Astro component with a
+        <code>&lt;script&gt;</code>:
+      </p>
+
+      <pre data-lang="html"><code>&lt;!-- src/components/Login.astro --&gt;
+&lt;div class="login-card"&gt;
+  &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+  &lt;input id="username" type="text" value="liora"
+         autocomplete="username webauthn" /&gt;
+  &lt;button id="register-btn"&gt;Create Passkey&lt;/button&gt;
+  &lt;button id="login-btn"&gt;Sign In&lt;/button&gt;
+  &lt;p id="status"&gt;&lt;/p&gt;
+&lt;/div&gt;
+
+&lt;script&gt;
+  import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+  const client = new WebAuthnClient({
+    endpoints: {
+      registerOptions: (u) =&gt;
+        `/api/register/options?username=${encodeURIComponent(u)}`,
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt;
+        `/api/login/options?username=${encodeURIComponent(u)}`,
+      loginVerify: () =&gt; '/api/login/verify',
+    },
+  });
+
+  const usernameInput = document.getElementById('username');
+  const status = document.getElementById('status');
+
+  document.getElementById('register-btn').addEventListener('click', async () =&gt; {
+    status.textContent = 'Waiting for biometric prompt…';
+    try {
+      await client.register(usernameInput.value, 'Liora Addo');
+      status.textContent = `✅ Passkey created for "${usernameInput.value}".`;
+    } catch (e) {
+      status.textContent = e.name === 'NotAllowedError'
+        ? 'Registration cancelled.'
+        : `❌ ${e.message}`;
+    }
+  });
+
+  document.getElementById('login-btn').addEventListener('click', async () =&gt; {
+    status.textContent = 'Waiting for biometric prompt…';
+    try {
+      await client.login(usernameInput.value);
+      status.textContent = '✅ Welcome back, Liora Addo!';
+    } catch (e) {
+      status.textContent = e.name === 'NotAllowedError'
+        ? 'Login cancelled.'
+        : `❌ ${e.message}`;
+    }
+  });
+&lt;/script&gt;</code></pre>
+
+      <h2 id="react-island">React island</h2>
+
+      <pre data-lang="html"><code>&lt;!-- src/pages/login.astro --&gt;
+---
+import Login from '../components/Login.jsx';
+---
+
+&lt;html&gt;
+  &lt;head&gt;
+    &lt;title&gt;Passkey Login&lt;/title&gt;
+  &lt;/head&gt;
+  &lt;body&gt;
+    &lt;!-- client:load → hydrates immediately on the client --&gt;
+    &lt;Login client:load /&gt;
+  &lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+      <p>
+        The React component is exactly the one from
+        <a href="react.html">the React page</a>.
+      </p>
+
+      <h2 id="api">API routes</h2>
+      <p>
+        Use Astro's server endpoints with the Node adapter:
+      </p>
+
+      <pre data-lang="javascript"><code>// src/pages/api/webauthn/[...path].js
+import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
+import { PrismaStorage } from '../../lib/PrismaStorage';
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:4321',
+  storage: new PrismaStorage(),
+});
+
+const handler = new NodeAdapter(wa, { basePath: '/api/webauthn' }).handler();
+
+export async function ALL({ request }) {
+  return new Promise((resolve) =&gt; {
+    const req = {
+      method: request.method,
+      url: new URL(request.url).pathname + new URL(request.url).search,
+      headers: Object.fromEntries(request.headers),
+      on: (evt, cb) =&gt; {
+        if (evt === 'data') request.text().then((t) =&gt; cb(Buffer.from(t)));
+        if (evt === 'end') request.text().then(() =&gt; cb());
+      },
+    };
+    const res = {
+      statusCode: 200,
+      headers: {},
+      body: '',
+      writeHead(code, headers) { this.statusCode = code; this.headers = headers; },
+      end(body) {
+        this.body = body;
+        resolve(new Response(this.body, {
+          status: this.statusCode,
+          headers: this.headers,
+        }));
+      },
+    };
+    handler(req, res);
+  });
+}</code></pre>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="nextjs.html">Next.js</a> — React full-stack</li>
+        <li><a href="nuxt.html">Nuxt 3</a> — Vue full-stack</li>
+        <li><a href="../guides/deployment.html">Deployment guide</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

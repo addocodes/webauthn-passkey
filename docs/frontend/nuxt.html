@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nuxt 3 (frontend) — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Nuxt 3. Auto-imported composables, Nitro server routes." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="vanilla.html">Frontend</a>
+        <span class="sep">›</span>
+        Nuxt 3
+      </p>
+
+      <h1>Nuxt 3 (frontend)</h1>
+      <p class="lead">
+        Nuxt auto-imports everything from <code>composables/</code>, so
+        <code>usePasskey()</code> is available in every component without
+        an <code>import</code>. The backend uses Nitro server routes — see
+        the <a href="../backend/nuxt.html">Nuxt backend page</a>.
+      </p>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install webauthn-passkey
+# or if starting fresh
+npx nuxi@latest init my-app</code></pre>
+
+      <h2 id="composable">The <code>usePasskey</code> composable</h2>
+
+      <pre data-lang="javascript"><code>// composables/usePasskey.js
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const client = new WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) =&gt;
+      `/api/webauthn/register/options?username=${encodeURIComponent(u)}`,
+    registerVerify: () =&gt; '/api/webauthn/register/verify',
+    loginOptions: (u) =&gt;
+      `/api/webauthn/login/options?username=${encodeURIComponent(u)}`,
+    loginVerify: () =&gt; '/api/webauthn/login/verify',
+  },
+});
+
+export function usePasskey() {
+  const loading = ref(false);
+  const error = ref(null);
+
+  async function register(username, displayName = 'Liora Addo') {
+    loading.value = true;
+    error.value = null;
+    try {
+      return await client.register(username, displayName);
+    } catch (e) {
+      error.value = e.message;
+      throw e;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function login(username) {
+    loading.value = true;
+    error.value = null;
+    try {
+      return await client.login(username);
+    } catch (e) {
+      error.value = e.message;
+      throw e;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  return { register, login, loading, error };
+}</code></pre>
+
+      <p>
+        <code>ref</code> is auto-imported by Nuxt, so no manual import
+        needed.
+      </p>
+
+      <h2 id="component">Login page</h2>
+
+      <pre data-lang="html"><code>&lt;!-- pages/login.vue --&gt;
+&lt;script setup&gt;
+const username = ref('liora');
+const status = ref('');
+const { register, login, loading } = usePasskey();
+
+async function handleRegister() {
+  status.value = 'Waiting for biometric prompt…';
+  try {
+    await register(username.value, 'Liora Addo');
+    status.value = `✅ Passkey created for "${username.value}".`;
+  } catch (e) {
+    status.value = e.name === 'NotAllowedError'
+      ? 'Registration cancelled.'
+      : `❌ ${e.message}`;
+  }
+}
+
+async function handleLogin() {
+  status.value = 'Waiting for biometric prompt…';
+  try {
+    await login(username.value);
+    status.value = '✅ Welcome back, Liora Addo!';
+  } catch (e) {
+    status.value = e.name === 'NotAllowedError'
+      ? 'Login cancelled.'
+      : `❌ ${e.message}`;
+  }
+}
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;div class="login-card"&gt;
+    &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+
+    &lt;input
+      v-model="username"
+      type="text"
+      placeholder="liora"
+      autocomplete="username webauthn"
+      :disabled="loading"
+    /&gt;
+
+    &lt;button @click="handleRegister" :disabled="loading"&gt;
+      {{ loading ? 'Waiting…' : 'Create Passkey' }}
+    &lt;/button&gt;
+
+    &lt;button @click="handleLogin" :disabled="loading"&gt;
+      {{ loading ? 'Waiting…' : 'Sign In' }}
+    &lt;/button&gt;
+
+    &lt;p v-if="status" class="status"&gt;{{ status }}&lt;/p&gt;
+  &lt;/div&gt;
+&lt;/template&gt;</code></pre>
+
+      <h2 id="backend">Backend (Nitro route)</h2>
+
+      <pre data-lang="javascript"><code>// server/api/webauthn/[...].js
+import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
+import { PrismaStorage } from '~/server/utils/PrismaStorage';
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new PrismaStorage(),
+});
+
+const handler = new NodeAdapter(wa, { basePath: '/api/webauthn' }).handler();
+
+export default defineEventHandler((event) =&gt;
+  handler(event.node.req, event.node.res)
+);</code></pre>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="../backend/nuxt.html">Nuxt backend page</a></li>
+        <li><a href="nextjs.html">Next.js</a> — React equivalent</li>
+        <li><a href="vue.html">Vue 3</a> — plain Composition API</li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

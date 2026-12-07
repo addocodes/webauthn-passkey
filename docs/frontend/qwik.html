@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qwik — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Qwik. Resumable framework — useVisibleTask$ for client-only calls." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="vanilla.html">Frontend</a>
+        <span class="sep">›</span>
+        Qwik
+      </p>
+
+      <h1>Qwik</h1>
+      <p class="lead">
+        Qwik is resumable — the framework lazily loads code as the user
+        interacts. Passkey calls must run on the client, so use
+        <code>useVisibleTask$</code> or event handlers
+        (<code>onClick$</code>).
+      </p>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install webauthn-passkey
+# or if starting fresh
+npm create qwik@latest</code></pre>
+
+      <h2 id="component">Login component</h2>
+
+      <pre data-lang="typescript"><code>// src/components/Login.tsx
+import { component$, useSignal, $ } from '@builder.io/qwik';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+export const Login = component$(() =&gt; {
+  const username = useSignal('liora');
+  const status = useSignal('');
+  const loading = useSignal(false);
+
+  const client = new WebAuthnClient({
+    endpoints: {
+      registerOptions: (u) =&gt;
+        `/api/register/options?username=${encodeURIComponent(u)}`,
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt;
+        `/api/login/options?username=${encodeURIComponent(u)}`,
+      loginVerify: () =&gt; '/api/login/verify',
+    },
+  });
+
+  const handleRegister = $(async () =&gt; {
+    status.value = 'Waiting for biometric prompt…';
+    loading.value = true;
+    try {
+      await client.register(username.value, 'Liora Addo');
+      status.value = `✅ Passkey created for "${username.value}".`;
+    } catch (e: any) {
+      status.value =
+        e.name === 'NotAllowedError'
+          ? 'Registration cancelled.'
+          : `❌ ${e.message}`;
+    } finally {
+      loading.value = false;
+    }
+  });
+
+  const handleLogin = $(async () =&gt; {
+    status.value = 'Waiting for biometric prompt…';
+    loading.value = true;
+    try {
+      await client.login(username.value);
+      status.value = '✅ Welcome back, Liora Addo!';
+    } catch (e: any) {
+      status.value =
+        e.name === 'NotAllowedError'
+          ? 'Login cancelled.'
+          : `❌ ${e.message}`;
+    } finally {
+      loading.value = false;
+    }
+  });
+
+  return (
+    &lt;div class="login-card"&gt;
+      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+
+      &lt;input
+        type="text"
+        bind:value={username}
+        placeholder="liora"
+        autocomplete="username webauthn"
+      /&gt;
+
+      &lt;button onClick$={handleRegister} disabled={loading.value}&gt;
+        {loading.value ? 'Waiting…' : 'Create Passkey'}
+      &lt;/button&gt;
+
+      &lt;button onClick$={handleLogin} disabled={loading.value}&gt;
+        {loading.value ? 'Waiting…' : 'Sign In'}
+      &lt;/button&gt;
+
+      {status.value &amp;&amp; &lt;p class="status"&gt;{status.value}&lt;/p&gt;}
+    &lt;/div&gt;
+  );
+});</code></pre>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="solid.html">SolidJS</a> — similar reactivity model</li>
+        <li><a href="astro.html">Astro</a> — islands architecture</li>
+        <li><a href="../guides/deployment.html">Deployment guide</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

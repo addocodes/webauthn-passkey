@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Errors — webauthn-passkey</title>
+  <meta name="description" content="Complete reference for WebAuthnError codes, causes, and fixes." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="errors.html">Reference</a><span class="sep">›</span>
+        Errors
+      </p>
+
+      <h1>Errors</h1>
+      <p class="lead">
+        Every failure surfaces as a typed <code>WebAuthnError</code> with a
+        machine-readable <code>code</code> and an HTTP-appropriate
+        <code>statusCode</code>.
+      </p>
+
+      <h2 id="class">The WebAuthnError class</h2>
+      <pre data-lang="javascript"><code>const { WebAuthnError } = require('webauthn-passkey');
+
+try {
+  await wa.verifyLogin({ challengeKey, response });
+} catch (err) {
+  if (err instanceof WebAuthnError) {
+    console.log(err.code);        // 'INVALID_SIGNATURE'
+    console.log(err.message);     // 'Invalid signature'
+    console.log(err.statusCode);  // 400
+  }
+}</code></pre>
+
+      <h2 id="codes">All error codes</h2>
+      <table>
+        <thead><tr><th>Code</th><th>HTTP</th><th>Cause</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>CHALLENGE_MISMATCH</code></td><td>400</td>
+            <td>clientDataJSON challenge doesn't match what the server issued</td>
+            <td>Check that the browser sends the exact challenge from the options; ensure challenges aren't regenerated mid-flow</td>
+          </tr>
+          <tr>
+            <td><code>CHALLENGE_EXPIRED</code></td><td>400</td>
+            <td>Challenge record missing, timed out, or already consumed</td>
+            <td>Increase <code>challengeTimeout</code>; check clock skew</td>
+          </tr>
+          <tr>
+            <td><code>ORIGIN_MISMATCH</code></td><td>400</td>
+            <td>clientDataJSON origin isn't in the allowed list</td>
+            <td>Add the origin to config; check trailing slash / port / protocol</td>
+          </tr>
+          <tr>
+            <td><code>RPID_MISMATCH</code></td><td>400</td>
+            <td>authenticatorData rpIdHash ≠ sha256(rpId)</td>
+            <td>Ensure <code>rpId</code> matches; rpId must be a suffix of the origin</td>
+          </tr>
+          <tr>
+            <td><code>INVALID_SIGNATURE</code></td><td>400</td>
+            <td>ECDSA/RSA signature verification failed</td>
+            <td>Check stored SPKI DER; check counter regression isn't interfering</td>
+          </tr>
+          <tr>
+            <td><code>UNKNOWN_CREDENTIAL</code></td><td>400</td>
+            <td>Credential ID doesn't belong to the user</td>
+            <td>Verify credential IDs are stored with the correct user</td>
+          </tr>
+          <tr>
+            <td><code>USER_NOT_FOUND</code></td><td>404</td>
+            <td>User has no registered credentials</td>
+            <td>Show "register first" message; offer fallback</td>
+          </tr>
+          <tr>
+            <td><code>COUNTER_REGRESSION</code></td><td>400</td>
+            <td>signCount decreased — indicates a cloned authenticator</td>
+            <td>Investigate manually; never auto-dismiss</td>
+          </tr>
+          <tr>
+            <td><code>MALFORMED</code></td><td>400</td>
+            <td>Generic parse error</td>
+            <td>Usually indicates missing fields in the response</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="factory">Factory methods</h2>
+      <pre data-lang="javascript"><code>WebAuthnError.challengeMismatch();   // CHALLENGE_MISMATCH, 400
+WebAuthnError.challengeExpired();    // CHALLENGE_EXPIRED, 400
+WebAuthnError.originMismatch();      // ORIGIN_MISMATCH, 400
+WebAuthnError.rpIdMismatch();        // RPID_MISMATCH, 400
+WebAuthnError.invalidSignature();    // INVALID_SIGNATURE, 400
+WebAuthnError.unknownCredential();   // UNKNOWN_CREDENTIAL, 400
+WebAuthnError.userNotFound();        // USER_NOT_FOUND, 404
+WebAuthnError.counterRegression();   // COUNTER_REGRESSION, 400
+WebAuthnError.malformed('custom');   // MALFORMED, 400</code></pre>
+
+      <h2 id="handling">Error handling patterns</h2>
+
+      <h3>Express error middleware</h3>
+      <pre data-lang="javascript"><code>const { WebAuthnError } = require('webauthn-passkey');
+
+app.use((err, req, res, next) =&gt; {
+  if (err instanceof WebAuthnError) {
+    return res.status(err.statusCode).json({
+      error: err.message,
+      code: err.code,
+    });
+  }
+  res.status(500).json({ error: 'Internal error' });
+});</code></pre>
+
+      <h3>Frontend DOMException names</h3>
+      <table>
+        <thead><tr><th>name</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>NotAllowedError</code></td><td>User cancelled or timed out</td></tr>
+          <tr><td><code>InvalidStateError</code></td><td>Authenticator already registered</td></tr>
+          <tr><td><code>NotSupportedError</code></td><td>Algorithm not supported</td></tr>
+          <tr><td><code>SecurityError</code></td><td>Not on HTTPS/localhost, or rpId mismatch</td></tr>
+          <tr><td><code>AbortError</code></td><td>Operation aborted</td></tr>
+          <tr><td><code>ConstraintError</code></td><td>Authenticator doesn't meet requirements</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Client-side handling</h3>
+      <pre data-lang="javascript"><code>try {
+  await auth.login('liora');
+} catch (e) {
+  if (e.name === 'NotAllowedError') {
+    show('Cancelled');
+  } else if (e.message.includes('User not found')) {
+    show('No passkey registered');
+  } else if (e.message.includes('Counter regression')) {
+    show('Security warning — contact support');
+  } else {
+    show('Login failed: ' + e.message);
+  }
+}</code></pre>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

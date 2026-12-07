@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hono — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Hono. Edge-ready, works on Node, Deno, Bun, Cloudflare Workers, Vercel, AWS Lambda." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="express.html">Backend</a>
+        <span class="sep">›</span>
+        Hono
+      </p>
+
+      <h1>Hono</h1>
+      <p class="lead">
+        Hono runs the same WebAuthn code on Node, Deno, Bun, Cloudflare
+        Workers, Vercel Edge, AWS Lambda, and more. The
+        <code>HonoAdapter</code> mounts the four routes in one line — and
+        because Hono has zero dependencies, the whole auth stack stays
+        tiny.
+      </p>
+
+      <div class="callout info">
+        <p class="callout-title">🌐 One adapter, many runtimes</p>
+        <p>
+          If you deploy to multiple runtimes (e.g. Cloudflare in prod, Bun
+          locally), the same <code>HonoAdapter</code> code works everywhere.
+          That's Hono's superpower.
+        </p>
+      </div>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install hono webauthn-passkey</code></pre>
+
+      <p>Plus a server for your runtime:</p>
+      <ul>
+        <li>Node: <code>npm install @hono/node-server</code></li>
+        <li>Deno: nothing extra</li>
+        <li>Bun: nothing extra</li>
+        <li>Cloudflare Workers: nothing extra (built into the runtime)</li>
+      </ul>
+
+      <h2 id="node">Node setup</h2>
+
+      <pre data-lang="javascript"><code>const { Hono } = require('hono');
+const { serve } = require('@hono/node-server');
+const {
+  WebAuthn,
+  MemoryStorage,
+  HonoAdapter,
+} = require('webauthn-passkey');
+
+const app = new Hono();
+
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+
+serve({ fetch: app.fetch, port: 3000 }, () => {
+  console.log('→ http://localhost:3000');
+});</code></pre>
+
+      <h2 id="deno">Deno setup</h2>
+
+      <pre data-lang="javascript"><code>import { Hono } from 'npm:hono';
+import {
+  WebAuthn,
+  MemoryStorage,
+  HonoAdapter,
+} from 'npm:webauthn-passkey';
+
+const app = new Hono();
+
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'localhost',
+  origin: 'http://localhost:8000',
+  storage: new MemoryStorage(),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+
+Deno.serve({ port: 8000 }, app.fetch);</code></pre>
+
+      <h2 id="bun">Bun setup</h2>
+
+      <pre data-lang="javascript"><code>import { Hono } from 'hono';
+import {
+  WebAuthn,
+  MemoryStorage,
+  HonoAdapter,
+} from 'webauthn-passkey';
+
+const app = new Hono();
+
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+
+export default {
+  port: 3000,
+  fetch: app.fetch,
+};</code></pre>
+
+      <h2 id="cloudflare">Cloudflare Workers setup</h2>
+
+      <pre data-lang="javascript"><code>import { Hono } from 'hono';
+import {
+  WebAuthn,
+  HonoAdapter,
+} from 'webauthn-passkey';
+import { D1Storage } from './storage/D1Storage';
+
+export default {
+  async fetch(req, env) {
+    const app = new Hono();
+
+    const wa = new WebAuthn({
+      rpName: 'My App',
+      rpId: 'example.com',
+      origin: 'https://example.com',
+      storage: new D1Storage(env.DB),
+    });
+
+    new HonoAdapter(wa).mount(app, '/api');
+    return app.fetch(req);
+  },
+};</code></pre>
+
+      <p>
+        Full Cloudflare walkthrough: <a href="cloudflare-workers.html">Cloudflare Workers</a>.
+      </p>
+
+      <h2 id="routes">Custom prefix</h2>
+
+      <pre data-lang="javascript"><code>new HonoAdapter(wa).mount(app, '/auth/webauthn');</code></pre>
+
+      <h2 id="middleware">Middleware</h2>
+
+      <pre data-lang="javascript"><code>// Apply to all WebAuthn routes
+app.use('/api/*', async (c, next) => {
+  // Rate limit, log, etc.
+  await next();
+});
+
+// Or globally
+app.use('*', async (c, next) => {
+  const start = Date.now();
+  await next();
+  console.log(c.req.method, c.req.path, Date.now() - start, 'ms');
+});</code></pre>
+
+      <h2 id="error-handling">Error handling</h2>
+
+      <pre data-lang="javascript"><code>const { WebAuthnError } = require('webauthn-passkey');
+
+app.onError((err, c) => {
+  if (err instanceof WebAuthnError) {
+    return c.json(
+      { error: err.message, code: err.code },
+      err.statusCode
+    );
+  }
+  console.error(err);
+  return c.json({ error: 'Internal error' }, 500);
+});</code></pre>
+
+      <h2 id="sessions">Session management</h2>
+      <p>
+        Hono has <code>hono/cookie</code> for signed cookies:
+      </p>
+
+      <pre data-lang="javascript"><code>const { setCookie, getCookie, deleteCookie } = require('hono/cookie');
+
+const adapter = new HonoAdapter(wa);
+
+// Wrap loginVerify to set a cookie
+const originalLoginVerify = adapter.loginVerify.bind(adapter);
+adapter.loginVerify = async (c) => {
+  const result = await originalLoginVerify(c);
+  if (result?.verified) {
+    setCookie(c, 'session', result.username, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Lax',
+      maxAge: 24 * 60 * 60,
+    });
+  }
+  return result;
+};
+
+adapter.mount(app, '/api');
+
+// Session helper routes
+app.get('/api/me', (c) => {
+  const username = getCookie(c, 'session');
+  if (!username) return c.json({ error: 'Not logged in' }, 401);
+  return c.json({ username });
+});
+
+app.post('/api/logout', (c) => {
+  deleteCookie(c, 'session');
+  return c.json({ ok: true });
+});</code></pre>
+
+      <div class="callout warning">
+        <p class="callout-title">Signed cookies</p>
+        <p>
+          For production, use <code>hono/cookie</code>'s signed cookies
+          (<code>setSignedCookie</code>) so users can't tamper with the
+          session value.
+        </p>
+      </div>
+
+      <h2 id="production">Production configuration</h2>
+
+      <pre data-lang="javascript"><code>const { Hono } = require('hono');
+const { secureHeaders } = require('hono/secure-headers');
+const { cors } = require('hono/cors');
+const {
+  WebAuthn, HonoAdapter, WebAuthnError,
+} = require('webauthn-passkey');
+const { PrismaStorage } = require('./storage/PrismaStorage');
+
+const app = new Hono();
+
+// 1. Security headers
+app.use('*', secureHeaders());
+
+// 2. CORS
+app.use('/api/*', cors({
+  origin: 'https://app.example.com',
+  credentials: true,
+}));
+
+// 3. Rate limiting (custom)
+const counts = new Map();
+app.use('/api/*', async (c, next) => {
+  const ip = c.req.header('cf-connecting-ip') || 'unknown';
+  const now = Date.now();
+  const entry = counts.get(ip) || { count: 0, reset: now + 60000 };
+  if (now > entry.reset) {
+    entry.count = 0;
+    entry.reset = now + 60000;
+  }
+  entry.count++;
+  counts.set(ip, entry);
+  if (entry.count > 20) {
+    return c.json({ error: 'Too many requests' }, 429);
+  }
+  await next();
+});
+
+// 4. WebAuthn core
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'example.com',
+  origin: ['https://example.com', 'https://app.example.com'],
+  storage: new PrismaStorage(),
+  challengeTimeout: 60000,
+});
+
+// 5. Mount routes
+new HonoAdapter(wa).mount(app, '/api');
+
+// 6. Error handler
+app.onError((err, c) => {
+  if (err instanceof WebAuthnError) {
+    return c.json({ error: err.message, code: err.code }, err.statusCode);
+  }
+  console.error(err);
+  return c.json({ error: 'Internal error' }, 500);
+});</code></pre>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — deploy to the edge</li>
+        <li><a href="aws-lambda.html">AWS Lambda</a> — serverless deployment</li>
+        <li><a href="bun.html">Bun</a> — all-in-one runtime</li>
+        <li><a href="../reference/storage.html">Storage backends</a></li>
+        <li><a href="../guides/deployment.html">Deployment guide</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

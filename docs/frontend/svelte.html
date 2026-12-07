@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Svelte / SvelteKit — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Svelte and SvelteKit. Reactive stores, +page.svelte routes." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="vanilla.html">Frontend</a>
+        <span class="sep">›</span>
+        Svelte / SvelteKit
+      </p>
+
+      <h1>Svelte / SvelteKit</h1>
+      <p class="lead">
+        Svelte's store primitive pairs beautifully with async auth state.
+        Create a single passkey store, then import it anywhere.
+      </p>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install webauthn-passkey
+# or if starting fresh
+npm create svelte@latest my-app
+npm create vite@latest my-app -- --template svelte</code></pre>
+
+      <h2 id="store">The passkey store</h2>
+
+      <pre data-lang="javascript"><code>// src/lib/passkey.js
+import { writable, get } from 'svelte/store';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const client = new WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) =&gt;
+      `/api/register/options?username=${encodeURIComponent(u)}`,
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt;
+      `/api/login/options?username=${encodeURIComponent(u)}`,
+    loginVerify: () =&gt; '/api/login/verify',
+  },
+});
+
+function createAuthStore() {
+  const { subscribe, set, update } = writable({
+    user: null,
+    loading: false,
+    error: null,
+  });
+
+  async function register(username, displayName = 'Liora Addo') {
+    update((s) =&gt; ({ ...s, loading: true, error: null }));
+    try {
+      const result = await client.register(username, displayName);
+      update((s) =&gt; ({ ...s, loading: false }));
+      return result;
+    } catch (e) {
+      update((s) =&gt; ({ ...s, loading: false, error: e.message }));
+      throw e;
+    }
+  }
+
+  async function login(username) {
+    update((s) =&gt; ({ ...s, loading: true, error: null }));
+    try {
+      const result = await client.login(username);
+      update((s) =&gt; ({
+        ...s,
+        loading: false,
+        user: { username: result.username },
+      }));
+      return result;
+    } catch (e) {
+      update((s) =&gt; ({ ...s, loading: false, error: e.message }));
+      throw e;
+    }
+  }
+
+  function logout() {
+    set({ user: null, loading: false, error: null });
+  }
+
+  return { subscribe, register, login, logout };
+}
+
+export const auth = createAuthStore();</code></pre>
+
+      <h2 id="component">Login component</h2>
+
+      <pre data-lang="html"><code>&lt;!-- src/routes/login/+page.svelte (SvelteKit) --&gt;
+&lt;script&gt;
+  import { auth } from '$lib/passkey';
+
+  let username = 'liora';
+  let status = '';
+
+  async function handleRegister() {
+    status = 'Waiting for biometric prompt…';
+    try {
+      await auth.register(username, 'Liora Addo');
+      status = `✅ Passkey created for "${username}".`;
+    } catch (e) {
+      status = e.name === 'NotAllowedError'
+        ? 'Registration cancelled.'
+        : `❌ ${e.message}`;
+    }
+  }
+
+  async function handleLogin() {
+    status = 'Waiting for biometric prompt…';
+    try {
+      await auth.login(username);
+      status = '✅ Welcome back, Liora Addo!';
+    } catch (e) {
+      status = e.name === 'NotAllowedError'
+        ? 'Login cancelled.'
+        : `❌ ${e.message}`;
+    }
+  }
+&lt;/script&gt;
+
+&lt;div class="login-card"&gt;
+  &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+
+  &lt;input
+    bind:value={username}
+    type="text"
+    placeholder="liora"
+    autocomplete="username webauthn"
+  /&gt;
+
+  &lt;button on:click={handleRegister}&gt;Create Passkey&lt;/button&gt;
+  &lt;button on:click={handleLogin}&gt;Sign In&lt;/button&gt;
+
+  {#if status}
+    &lt;p class="status"&gt;{status}&lt;/p&gt;
+  {/if}
+&lt;/div&gt;</code></pre>
+
+      <h2 id="sveltekit-backend">SvelteKit backend</h2>
+      <p>
+        Use the Node adapter in a SvelteKit endpoint:
+      </p>
+
+      <pre data-lang="javascript"><code>// src/routes/api/webauthn/[...path]/+server.js
+import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
+import { PrismaStorage } from '$lib/PrismaStorage';
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:5173',
+  storage: new PrismaStorage(),
+});
+
+const handler = new NodeAdapter(wa, { basePath: '/api/webauthn' }).handler();
+
+export const GET = ({ request }) =&gt; {
+  return new Promise((resolve) =&gt; {
+    const res = {
+      statusCode: 200,
+      headers: {},
+      body: '',
+      writeHead(code, headers) {
+        this.statusCode = code;
+        this.headers = headers;
+      },
+      end(body) {
+        this.body = body;
+        resolve(new Response(this.body, {
+          status: this.statusCode,
+          headers: this.headers,
+        }));
+      },
+    };
+    handler(request, res);
+  });
+};
+
+export const POST = GET;</code></pre>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="angular.html">Angular</a> — full-featured framework</li>
+        <li><a href="solid.html">SolidJS</a> — fine-grained reactivity</li>
+        <li><a href="../reference/storage.html">Storage backends</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>With a bundler (Vite, Webpack, Rollup) — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Vite, Webpack, or Rollup. Module imports, TypeScript, hot reload." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="vanilla.html">Frontend</a>
+        <span class="sep">›</span>
+        Bundler
+      </p>
+
+      <h1>With a bundler (Vite, Webpack, Rollup)</h1>
+      <p class="lead">
+        Once you want <code>import</code> syntax, TypeScript, or hot module
+        reload, add a bundler. The backend barely changes — only the
+        frontend moves into <code>src/</code> and gets compiled into
+        <code>dist/</code>.
+      </p>
+
+      <div class="callout info">
+        <p class="callout-title">🎯 When to use this</p>
+        <p>
+          Use this when you want:
+        </p>
+        <ul style="margin: 0.5rem 0 0;">
+          <li>ESM <code>import</code> syntax (<code>import { WebAuthnClient } from 'webauthn-passkey/frontend'</code>)</li>
+          <li>TypeScript support</li>
+          <li>Import other npm packages into the browser</li>
+          <li>Hot module reload during development</li>
+          <li>Tree-shaken bundle (~2 KB vs ~3 KB)</li>
+        </ul>
+      </div>
+
+      <h2 id="project-layout">Project layout</h2>
+
+      <div class="file-tree">
+<span class="folder">passkey-demo/</span>
+├── <span class="folder">src/</span>                       <span class="comment"># frontend source</span>
+│   ├── <span class="file">main.js</span>                <span class="comment"># imports WebAuthnClient</span>
+│   ├── <span class="file">index.html</span>            <span class="comment"># entry HTML</span>
+│   └── <span class="file">style.css</span>             <span class="comment"># styles</span>
+├── <span class="folder">dist/</span>                      <span class="comment"># build output (gitignored)</span>
+├── <span class="folder">node_modules/</span>
+├── <span class="file">package.json</span>
+├── <span class="file">package-lock.json</span>
+├── <span class="file">server.js</span>                 <span class="comment"># express + serves dist/</span>
+└── <span class="file">vite.config.js</span>            <span class="comment"># dev proxy /api → :5000</span>
+      </div>
+
+      <h3>What changed vs. the vanilla version</h3>
+      <table>
+        <thead><tr><th>Area</th><th>Vanilla</th><th>Bundler</th></tr></thead>
+        <tbody>
+          <tr><td>Frontend folder</td><td><code>public/</code> (served raw)</td><td><code>src/</code> (compiled to <code>dist/</code>)</td></tr>
+          <tr><td>Import style</td><td>Global <code>WebAuthnPasskey.WebAuthnClient</code></td><td><code>import { WebAuthnClient } from 'webauthn-passkey/frontend'</code></td></tr>
+          <tr><td>Backend serves</td><td><code>public/</code> + <code>node_modules/dist</code></td><td><code>dist/</code> only</td></tr>
+          <tr><td>Build step</td><td>None</td><td><code>npm run build</code></td></tr>
+          <tr><td>Dev</td><td><code>node server.js</code></td><td><code>vite</code> + <code>node server.js</code></td></tr>
+          <tr><td>TypeScript</td><td>Not supported</td><td>First-class</td></tr>
+          <tr><td>Browser downloads</td><td>Full UMD (~3 KB)</td><td>Tree-shaken ESM (~2 KB)</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="step-1">Step 1 — Install</h2>
+      <pre data-lang="bash"><code>mkdir passkey-demo &amp;&amp; cd passkey-demo
+npm init -y
+npm install express webauthn-passkey
+npm install -D vite concurrently</code></pre>
+
+      <h2 id="step-2">Step 2 — Backend</h2>
+      <p>
+        The server is nearly identical to the vanilla case, except it serves
+        <code>dist/</code> instead of <code>public/</code>. Add the Vite dev
+        origin to the <code>origin</code> array so both dev and prod work.
+      </p>
+
+      <pre data-lang="javascript"><code>const express = require('express');
+const path = require('path');
+const {
+  WebAuthn,
+  MemoryStorage,
+  ExpressAdapter,
+} = require('webauthn-passkey');
+
+const app = express();
+app.use(express.json());
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: [
+    'http://localhost:5000',   // production (served by Express)
+    'http://localhost:5173',   // dev (served by Vite)
+  ],
+  storage: new MemoryStorage(),
+});
+
+// Serve the built frontend
+app.use(express.static(path.join(__dirname, 'dist')));
+
+// Mount the WebAuthn API
+app.use('/api', new ExpressAdapter(wa).router(express));
+
+app.listen(5000, () => {
+  console.log('→ http://localhost:5000');
+});</code></pre>
+
+      <div class="callout warning">
+        <p class="callout-title">⚠️ Accept both dev origins</p>
+        <p>
+          During dev, the browser visits <code>http://localhost:5173</code>
+          (Vite). In production, it visits <code>http://localhost:5000</code>.
+          Pass <strong>both</strong> origins as an array.
+        </p>
+      </div>
+
+      <h2 id="step-3">Step 3 — Vite config</h2>
+
+      <pre data-lang="javascript"><code>// vite.config.js
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  server: {
+    port: 5173,
+    proxy: {
+      // Forward /api/* to Express so the browser never makes a
+      // cross-origin request (CORS is irrelevant)
+      '/api': {
+        target: 'http://localhost:5000',
+        changeOrigin: true,
+      },
+    },
+  },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+  },
+});</code></pre>
+
+      <h2 id="step-4">Step 4 — HTML entry</h2>
+
+      <pre data-lang="html"><code>&lt;!-- src/index.html --&gt;
+&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8" /&gt;
+  &lt;meta name="viewport" content="width=device-width, initial-scale=1.0" /&gt;
+  &lt;title&gt;Passkey Demo&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;main class="auth-container"&gt;
+    &lt;header class="auth-header"&gt;
+      &lt;div class="logo"&gt;🔐&lt;/div&gt;
+      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+      &lt;p class="subtitle"&gt;Passwordless login with biometrics&lt;/p&gt;
+    &lt;/header&gt;
+
+    &lt;nav class="tabs"&gt;
+      &lt;button class="tab active" data-tab="register"&gt;Register&lt;/button&gt;
+      &lt;button class="tab" data-tab="login"&gt;Login&lt;/button&gt;
+    &lt;/nav&gt;
+
+    &lt;section class="panel active" id="panel-register"&gt;
+      &lt;form id="register-form"&gt;
+        &lt;label for="register-username"&gt;Username&lt;/label&gt;
+        &lt;input id="register-username" type="text" placeholder="liora"
+               autocomplete="username webauthn" required /&gt;
+        &lt;button type="submit" class="btn primary" id="register-btn"&gt;
+          &lt;span class="btn-label"&gt;Create Passkey&lt;/span&gt;
+          &lt;span class="spinner" hidden&gt;&lt;/span&gt;
+        &lt;/button&gt;
+      &lt;/form&gt;
+    &lt;/section&gt;
+
+    &lt;section class="panel" id="panel-login"&gt;
+      &lt;form id="login-form"&gt;
+        &lt;label for="login-username"&gt;Username&lt;/label&gt;
+        &lt;input id="login-username" type="text" placeholder="liora"
+               autocomplete="username webauthn" required /&gt;
+        &lt;button type="submit" class="btn primary" id="login-btn"&gt;
+          &lt;span class="btn-label"&gt;Sign In with Passkey&lt;/span&gt;
+          &lt;span class="spinner" hidden&gt;&lt;/span&gt;
+        &lt;/button&gt;
+      &lt;/form&gt;
+    &lt;/section&gt;
+
+    &lt;div class="status" id="status" hidden&gt;&lt;/div&gt;
+  &lt;/main&gt;
+
+  &lt;!-- Vite injects the bundled JS here at build time --&gt;
+  &lt;script type="module" src="/main.js"&gt;&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+      <p>
+        The only difference from vanilla: <strong>no
+        <code>&lt;script src="/vendor/..."&gt;</code> tag</strong>. Vite
+        resolves the <code>import</code> at build time and bundles
+        <code>WebAuthnClient</code> into a single optimized file.
+      </p>
+
+      <h2 id="step-5">Step 5 — Frontend logic</h2>
+
+      <pre data-lang="javascript"><code>// src/main.js
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+import './style.css';
+
+// ==================== 1. Configure the client ====================
+const auth = new WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) =&gt;
+      `/api/register/options?username=${encodeURIComponent(u)}`,
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt;
+      `/api/login/options?username=${encodeURIComponent(u)}`,
+    loginVerify: () =&gt; '/api/login/verify',
+  },
+});
+
+// ==================== 2. DOM references ====================
+const tabs = document.querySelectorAll('.tab');
+const panels = {
+  register: document.getElementById('panel-register'),
+  login: document.getElementById('panel-login'),
+};
+const registerForm = document.getElementById('register-form');
+const loginForm = document.getElementById('login-form');
+const registerBtn = document.getElementById('register-btn');
+const loginBtn = document.getElementById('login-btn');
+const statusBox = document.getElementById('status');
+
+// ==================== 3. UI helpers ====================
+function showStatus(message, type = 'info') {
+  statusBox.textContent = message;
+  statusBox.className = `status ${type}`;
+  statusBox.hidden = false;
+}
+
+function clearStatus() {
+  statusBox.hidden = true;
+  statusBox.textContent = '';
+}
+
+function setLoading(button, loading) {
+  button.disabled = loading;
+  button.querySelector('.btn-label').style.opacity = loading ? '0.7' : '1';
+  button.querySelector('.spinner').hidden = !loading;
+}
+
+// ==================== 4. Tabs ====================
+tabs.forEach((tab) =&gt; {
+  tab.addEventListener('click', () =&gt; {
+    tabs.forEach((t) =&gt; t.classList.remove('active'));
+    tab.classList.add('active');
+    Object.values(panels).forEach((p) =&gt; p.classList.remove('active'));
+    panels[tab.dataset.tab].classList.add('active');
+    clearStatus();
+  });
+});
+
+// ==================== 5. Register ====================
+registerForm.addEventListener('submit', async (e) =&gt; {
+  e.preventDefault();
+  clearStatus();
+
+  const username = document.getElementById('register-username').value.trim();
+  if (!username) return showStatus('Please enter a username.', 'error');
+
+  setLoading(registerBtn, true);
+  showStatus('Waiting for your browser prompt…', 'info');
+
+  try {
+    await auth.register(username, 'Liora Addo');
+    showStatus(`✅ Passkey created for "${username}".`, 'success');
+    registerForm.reset();
+  } catch (err) {
+    const msg = err?.message || 'Registration failed.';
+    showStatus(
+      msg.includes('cancel') || msg.includes('NotAllowed')
+        ? 'Registration cancelled.'
+        : `❌ ${msg}`,
+      'error'
+    );
+  } finally {
+    setLoading(registerBtn, false);
+  }
+});
+
+// ==================== 6. Login ====================
+loginForm.addEventListener('submit', async (e) =&gt; {
+  e.preventDefault();
+  clearStatus();
+
+  const username = document.getElementById('login-username').value.trim();
+  if (!username) return showStatus('Please enter a username.', 'error');
+
+  setLoading(loginBtn, true);
+  showStatus('Waiting for your browser prompt…', 'info');
+
+  try {
+    await auth.login(username);
+    showStatus(`✅ Welcome back, Liora Addo!`, 'success');
+    loginForm.reset();
+  } catch (err) {
+    const msg = err?.message || 'Login failed.';
+    showStatus(
+      msg.includes('cancel') || msg.includes('NotAllowed')
+        ? 'Login cancelled.'
+        : `❌ ${msg}`,
+      'error'
+    );
+  } finally {
+    setLoading(loginBtn, false);
+  }
+});
+
+// ==================== 7. Feature detection ====================
+if (!window.PublicKeyCredential) {
+  showStatus('⚠️ Your browser does not support WebAuthn.', 'error');
+  registerBtn.disabled = true;
+  loginBtn.disabled = true;
+}</code></pre>
+
+      <p>
+        Notice the only structural change: <code>WebAuthnPasskey.WebAuthnClient</code>
+        (global) → <code>import { WebAuthnClient }</code> (ESM). Everything
+        else is identical.
+      </p>
+
+      <h2 id="step-6">Step 6 — Scripts</h2>
+
+      <pre data-lang="json"><code>{
+  "scripts": {
+    "dev:api": "node server.js",
+    "dev:frontend": "vite",
+    "dev": "concurrently \"npm:dev:api\" \"npm:dev:frontend\"",
+    "build": "vite build",
+    "start": "node server.js"
+  }
+}</code></pre>
+
+      <h2 id="run">Step 7 — Run it</h2>
+
+      <h3>Development</h3>
+      <pre data-lang="bash"><code>npm run dev
+# → Express :5000
+# → Vite    :5173  (open http://localhost:5173)</code></pre>
+
+      <h3>Production</h3>
+      <pre data-lang="bash"><code>npm run build          # → dist/
+NODE_ENV=production node server.js
+# → Everything served by Express at http://localhost:5000</code></pre>
+
+      <h2 id="webpack">Webpack instead of Vite?</h2>
+
+      <p>
+        The frontend code is identical. Only the config changes.
+      </p>
+
+      <pre data-lang="bash"><code>npm install -D webpack webpack-cli webpack-dev-server \
+  html-webpack-plugin style-loader css-loader \
+  babel-loader @babel/core @babel/preset-env</code></pre>
+
+      <pre data-lang="javascript"><code>// webpack.config.js
+const path = require('path');
+const HtmlWebpackPlugin = require('html-webpack-plugin');
+
+module.exports = {
+  mode: process.env.NODE_ENV || 'development',
+  entry: './src/main.js',
+  output: {
+    path: path.resolve(__dirname, 'dist'),
+    filename: 'bundle.[contenthash].js',
+    clean: true,
+  },
+  module: {
+    rules: [
+      { test: /\.css$/, use: ['style-loader', 'css-loader'] },
+      { test: /\.js$/, exclude: /node_modules/, use: 'babel-loader' },
+    ],
+  },
+  plugins: [
+    new HtmlWebpackPlugin({ template: './src/index.html' }),
+  ],
+  devServer: {
+    port: 5173,
+    proxy: {
+      '/api': 'http://localhost:5000',
+    },
+  },
+};</code></pre>
+
+      <h2 id="rollup">Rollup instead of Vite?</h2>
+
+      <pre data-lang="javascript"><code>// rollup.config.js
+import resolve from '@rollup/plugin-node-resolve';
+import commonjs from '@rollup/plugin-commonjs';
+import html from '@rollup/plugin-html';
+import css from 'rollup-plugin-postcss';
+
+export default {
+  input: 'src/main.js',
+  output: {
+    dir: 'dist',
+    format: 'esm',
+    entryFileNames: 'bundle.[hash].js',
+  },
+  plugins: [
+    resolve(),
+    commonjs(),
+    css({ extract: 'style.css' }),
+    html({ template: () =&gt; './src/index.html' }),
+  ],
+};</code></pre>
+
+      <h2 id="comparison">Comparison</h2>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Feature</th>
+            <th>No bundler</th>
+            <th>Vite</th>
+            <th>Webpack</th>
+            <th>Rollup</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>ESM imports</td><td>❌</td><td>✅</td><td>✅</td><td>✅</td></tr>
+          <tr><td>TypeScript</td><td>❌</td><td>✅ built-in</td><td>✅ via babel</td><td>✅ via plugin</td></tr>
+          <tr><td>HMR</td><td>❌</td><td>✅</td><td>✅</td><td>⚠️</td></tr>
+          <tr><td>Bundle size (gzipped)</td><td>~3 KB</td><td>~2 KB</td><td>~2 KB</td><td>~2 KB</td></tr>
+          <tr><td>Config complexity</td><td>None</td><td>Minimal</td><td>Medium</td><td>Medium</td></tr>
+          <tr><td>Best for</td><td>Prototypes</td><td>New projects</td><td>Existing projects</td><td>Libraries</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="react.html">React</a> — the most popular framework</li>
+        <li><a href="vue.html">Vue 3</a> — the progressive framework</li>
+        <li><a href="vanilla.html">Vanilla</a> — if you want to downgrade</li>
+        <li><a href="../guides/typescript.html">TypeScript guide</a></li>
+        <li><a href="../reference/storage.html">Storage backends</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

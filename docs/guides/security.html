@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Security — webauthn-passkey</title>
+  <meta name="description" content="Threat model, production checklist, cryptographic details for webauthn-passkey." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="security.html">Guides</a><span class="sep">›</span>
+        Security
+      </p>
+
+      <h1>Security</h1>
+      <p class="lead">
+        What this library protects against, what it doesn't, and what you must
+        do yourself before going to production.
+      </p>
+
+      <h2 id="threats">Threats the library protects against</h2>
+
+      <table>
+        <thead><tr><th>Threat</th><th>How it's stopped</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Replay attacks</td>
+            <td>Challenges are 32 random bytes, single-use, time-limited</td>
+          </tr>
+          <tr>
+            <td>Phishing</td>
+            <td>Browser binds credentials to the origin; server verifies origin</td>
+          </tr>
+          <tr>
+            <td>MITM</td>
+            <td>Signatures cover <code>authData + sha256(clientDataJSON)</code></td>
+          </tr>
+          <tr>
+            <td>Origin spoofing</td>
+            <td><code>clientDataJSON.origin</code> is strictly checked</td>
+          </tr>
+          <tr>
+            <td>rpId mismatch</td>
+            <td><code>rpIdHash</code> checked against <code>sha256(rpId)</code></td>
+          </tr>
+          <tr>
+            <td>Cloned authenticators</td>
+            <td>Counter regression detection (when counters are non-zero)</td>
+          </tr>
+          <tr>
+            <td>Server breach → password dump</td>
+            <td>Only public keys are stored; no secrets to steal</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="not-protected">What this library does NOT protect against</h2>
+
+      <ul>
+        <li><strong>Compromised endpoints</strong> — if the user's device is infected, all bets are off</li>
+        <li><strong>XSS</strong> — an attacker with XSS can call <code>navigator.credentials.get()</code></li>
+        <li><strong>Session hijacking</strong> — you must implement session management</li>
+        <li><strong>Account recovery</strong> — if a user loses their passkey, recovery is your job</li>
+        <li><strong>Rate limiting</strong> — flood protection is your responsibility</li>
+        <li><strong>Attestation trust</strong> — <code>attestation: 'none'</code> by default</li>
+        <li><strong>Sign counter support</strong> — not all authenticators return meaningful counters</li>
+      </ul>
+
+      <h2 id="checklist">Production checklist</h2>
+
+      <h3>Transport</h3>
+      <ul>
+        <li>✅ Serve over HTTPS with valid certificate</li>
+        <li>✅ Use HSTS: <code>Strict-Transport-Security: max-age=31536000; includeSubDomains</code></li>
+        <li>✅ Secure cookies: <code>Secure; HttpOnly; SameSite=Lax</code></li>
+      </ul>
+
+      <h3>Configuration</h3>
+      <ul>
+        <li>✅ <code>rpId</code> is the registrable domain (e.g. <code>example.com</code>)</li>
+        <li>✅ <code>origin</code> is an exact match (no trailing slash)</li>
+        <li>✅ Use an array for dev + prod</li>
+        <li>✅ <code>challengeTimeout</code> is 60s–120s</li>
+      </ul>
+
+      <h3>Storage</h3>
+      <ul>
+        <li>✅ Use <strong>persistent</strong> storage (Postgres, Redis, Mongo) — not <code>MemoryStorage</code></li>
+        <li>✅ Store credential IDs and public keys as binary (<code>BYTEA</code>, <code>Buffer</code>)</li>
+        <li>✅ Set TTL on challenges</li>
+        <li>✅ Use transactions for challenge consumption</li>
+        <li>✅ Back up the database</li>
+      </ul>
+
+      <h3>Sessions</h3>
+      <ul>
+        <li>✅ Rotate the session ID after successful login</li>
+        <li>✅ Set a reasonable session lifetime (1h–24h)</li>
+        <li>✅ Invalidate sessions on logout</li>
+        <li>✅ Use <code>SameSite=Lax</code> or <code>Strict</code> cookies</li>
+      </ul>
+
+      <h3>Rate limiting</h3>
+      <ul>
+        <li>✅ Rate-limit <code>/register/options</code> per IP (e.g. 10/min)</li>
+        <li>✅ Rate-limit <code>/login/options</code> per user/IP</li>
+        <li>✅ Rate-limit <code>/login/verify</code> aggressively (5/min)</li>
+        <li>✅ Consider CAPTCHA for repeated failures</li>
+      </ul>
+
+      <h3>Monitoring</h3>
+      <ul>
+        <li>✅ Log all <code>COUNTER_REGRESSION</code> events</li>
+        <li>✅ Log origin/rpId mismatches</li>
+        <li>✅ Alert on spikes in login failures</li>
+        <li>✅ Watch for <code>UNKNOWN_CREDENTIAL</code> spikes (enumeration attempts)</li>
+      </ul>
+
+      <h2 id="multi-origin">Multi-origin support</h2>
+      <pre data-lang="javascript"><code>new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: [
+    'http://localhost:3000',
+    'https://staging.example.com',
+    'https://example.com',
+  ],
+  storage,
+});</code></pre>
+
+      <div class="callout warning">
+        <p class="callout-title">rpId must be consistent</p>
+        <p>
+          Never change <code>rpId</code> in production — existing passkeys
+          will stop working. If you must migrate, keep the parent domain
+          registered.
+        </p>
+      </div>
+
+      <h2 id="xss">XSS considerations</h2>
+      <p>An XSS on your origin can trigger passkey prompts. Mitigations:</p>
+      <ul>
+        <li>Use <strong>Content Security Policy</strong> (CSP)</li>
+        <li>Never inject user-controlled HTML</li>
+        <li>Set <code>Cross-Origin-Opener-Policy: same-origin</code></li>
+        <li>Set <code>Cross-Origin-Embedder-Policy: require-corp</code></li>
+      </ul>
+
+      <h2 id="crypto">Cryptographic details</h2>
+      <table>
+        <thead><tr><th>Operation</th><th>Algorithm</th></tr></thead>
+        <tbody>
+          <tr><td>Challenge generation</td><td>32 random bytes from <code>crypto.randomBytes()</code></td></tr>
+          <tr><td>Public key</td><td>P-256 ECDSA (ES256) or RSA (RS256)</td></tr>
+          <tr><td>Signature verification</td><td><code>crypto.verify('sha256', data, key, sig)</code></td></tr>
+          <tr><td>Hash</td><td>SHA-256</td></tr>
+          <tr><td>Encoding</td><td>base64url (RFC 4648)</td></tr>
+          <tr><td>CBOR</td><td>RFC 8949 subset</td></tr>
+          <tr><td>COSE key</td><td>RFC 8152 EC2 P-256 or RSA</td></tr>
+        </tbody>
+      </table>
+
+      <p>
+        The library uses <strong>only</strong> Node's built-in
+        <code>crypto</code> module — no third-party crypto code, no WASM, no FFI.
+      </p>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

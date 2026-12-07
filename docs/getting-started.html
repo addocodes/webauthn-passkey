@@ -1,239 +1,716 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Getting Started — webauthn-passkey</title>
-  <link rel="stylesheet" href="assets/style.css">
-  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <meta name="description" content="Build your first passkey login in under 10 minutes with webauthn-passkey and Express." />
+  <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
-  <header class="header">
-    <button class="menu-toggle" aria-label="Menu" type="button">☰</button>
-    <a href="index.html" class="header-brand">
-      <span class="logo">WP</span>
-      webauthn-passkey
-    </a>
-    <nav class="header-nav">
-      <a href="getting-started.html">Get Started</a>
-      <a href="backend-api.html">API</a>
-      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
-    </nav>
-  </header>
-
-  <aside class="sidebar">
-    <h3>Getting Started</h3>
-    <ul>
-      <li><a href="index.html">Overview</a></li>
-      <li><a href="getting-started.html">Quick Start</a></li>
-      <li><a href="installation.html">Installation</a></li>
-      <li><a href="core-concepts.html">Core Concepts</a></li>
-    </ul>
-    <h3>API Reference</h3>
-    <ul>
-      <li><a href="backend-api.html">Backend API</a></li>
-      <li><a href="frontend-api.html">Frontend API</a></li>
-      <li><a href="adapters.html">Adapters</a></li>
-      <li><a href="storage.html">Storage</a></li>
-      <li><a href="errors.html">Errors</a></li>
-      <li><a href="core-module.html">Core Module</a></li>
-    </ul>
-    <h3>Guides</h3>
-    <ul>
-      <li><a href="security.html">Security</a></li>
-      <li><a href="deployment.html">Deployment</a></li>
-      <li><a href="testing.html">Testing</a></li>
-      <li><a href="typescript.html">TypeScript</a></li>
-    </ul>
-    <h3>Help</h3>
-    <ul>
-      <li><a href="migration.html">Migration</a></li>
-      <li><a href="troubleshooting.html">Troubleshooting</a></li>
-      <li><a href="faq.html">FAQ</a></li>
-      <li><a href="changelog.html">Changelog</a></li>
-    </ul>
-  </aside>
-
   <main class="main">
-    <p class="breadcrumbs">
-      <a href="index.html">Home</a><span>›</span>Getting Started
-    </p>
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="index.html">Home</a>
+        <span class="sep">›</span>
+        Getting Started
+      </p>
 
-    <h1>Getting Started</h1>
-    <p class="lead">
-      Build a working passkey login in under 10 minutes.
-    </p>
+      <h1>Getting Started</h1>
+      <p class="lead">
+        Build a complete, working passkey registration and login flow in under
+        ten minutes. We'll use Express on the backend and plain HTML/JavaScript
+        on the frontend — no bundler, no build step. By the end you'll have a
+        functioning demo you can open in your browser.
+      </p>
 
-    <h2 id="what">What you'll build</h2>
-    <p>A minimal app with:</p>
-    <ul>
-      <li>✅ User registration via passkey</li>
-      <li>✅ Passwordless login</li>
-      <li>✅ Session handling</li>
-      <li>✅ Both backend (Express) and frontend (vanilla JS)</li>
-    </ul>
+      <div class="callout info">
+        <p class="callout-title">📋 What you need</p>
+        <p>
+          Node.js 18 or newer. A modern browser with passkey support (Chrome 108+,
+          Safari 16+, Edge 108+, Firefox 119+). Nothing else.
+        </p>
+      </div>
 
-    <h2 id="prereqs">Prerequisites</h2>
-    <ul>
-      <li>Node.js ≥ 18</li>
-      <li>Basic familiarity with Express or any Node HTTP framework</li>
-      <li>A modern browser (Chrome 108+, Safari 16+, Edge 108+, Firefox 119+)</li>
-    </ul>
+      <h2 id="what">What you'll build</h2>
+      <p>
+        A minimal but complete passkey authentication demo with:
+      </p>
+      <ul>
+        <li>User registration via passkey (creates a biometric credential)</li>
+        <li>Passwordless login (verifies signature against the stored public key)</li>
+        <li>A tabbed UI to switch between register and login</li>
+        <li>Full error handling for the common failure modes</li>
+      </ul>
 
-    <h2 id="step-1">Step 1 — Create the project</h2>
-<pre><code>mkdir passkey-demo &amp;&amp; cd passkey-demo
+      <p>Here's the complete file layout you'll have at the end:</p>
+
+      <div class="file-tree">
+<span class="folder">passkey-demo/</span>
+├── <span class="folder">public/</span>                    <span class="comment"># frontend (no bundler needed)</span>
+│   ├── <span class="file">index.html</span>            <span class="comment"># the UI</span>
+│   ├── <span class="file">app.js</span>                <span class="comment"># passkey logic</span>
+│   └── <span class="file">style.css</span>             <span class="comment"># styling</span>
+├── <span class="file">package.json</span>
+├── <span class="file">package-lock.json</span>
+└── <span class="file">server.js</span>                 <span class="comment"># express + webauthn-passkey</span>
+      </div>
+
+      <h2 id="step-1">Step 1 — Create the project</h2>
+      <p>
+        Start with a fresh directory and install the two dependencies you need.
+        There are no other packages — <code>webauthn-passkey</code> brings
+        everything it needs (which is: nothing — it uses only Node built-ins).
+      </p>
+
+      <pre data-lang="bash"><code>mkdir passkey-demo
+cd passkey-demo
 npm init -y
-npm install webauthn-passkey express express-session</code></pre>
+npm install express webauthn-passkey</code></pre>
 
-    <h2 id="step-2">Step 2 — Create the server</h2>
-    <p><strong>server.js</strong>:</p>
-<pre><code>const express = require('express');
-const session = require('express-session');
+      <h2 id="step-2">Step 2 — Create the backend</h2>
+      <p>
+        The backend needs to do three things:
+      </p>
+      <ol>
+        <li>
+          <strong>Configure the WebAuthn core</strong> with your RP identity
+          (name, domain, origin).
+        </li>
+        <li>
+          <strong>Mount the API endpoints</strong> — four routes that handle
+          register/options, register/verify, login/options, and login/verify.
+        </li>
+        <li>
+          <strong>Serve the frontend</strong> — both your own files and the
+          package's UMD build so the browser can load it.
+        </li>
+      </ol>
+
+      <p>Create <strong><code>server.js</code></strong>:</p>
+
+      <pre data-lang="javascript"><code>const express = require('express');
+const path = require('path');
 const {
   WebAuthn,
   MemoryStorage,
   ExpressAdapter,
-  WebAuthnError,
 } = require('webauthn-passkey');
 
 const app = express();
 app.use(express.json());
-app.use(express.static('public'));
-app.use(session({
-  secret: 'change-me-in-production',
-  resave: false,
-  saveUninitialized: false,
-  cookie: { secure: false, httpOnly: true, sameSite: 'lax' },
-}));
+
+// ==================== 1. Configure WebAuthn ====================
 
 const wa = new WebAuthn({
-  rpName: 'Passkey Demo',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
+  rpName: 'Passkey Demo',              // shown in the browser prompt
+  rpId: 'localhost',                   // registrable domain — no port, no protocol
+  origin: 'http://localhost:5000',     // exact page origin
+  storage: new MemoryStorage(),        // dev-only; use Postgres in production
 });
 
-const adapter = new ExpressAdapter(wa);
-app.use('/api', adapter.router(express));
+// ==================== 2. Mount the API ====================
 
-app.get('/api/me', (req, res) => {
-  if (!req.session.username) return res.status(401).json({ error: 'Not logged in' });
-  res.json({ username: req.session.username });
-});
+app.use('/api', new ExpressAdapter(wa).router(express));
 
-app.post('/api/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
-});
+// ==================== 3. Serve the frontend ====================
 
-app.use((err, req, res, next) => {
-  if (err instanceof WebAuthnError) {
-    return res.status(err.statusCode).json({ error: err.message, code: err.code });
-  }
-  res.status(500).json({ error: err.message });
-});
+// Expose the package's UMD build so the browser can load it
+app.use(
+  '/vendor/webauthn-passkey',
+  express.static(
+    path.join(__dirname, 'node_modules/webauthn-passkey/dist')
+  )
+);
 
-app.listen(3000, () => console.log('→ http://localhost:3000'));</code></pre>
+// Serve the public folder
+app.use(express.static(path.join(__dirname, 'public')));
 
-    <h2 id="step-3">Step 3 — Create the frontend</h2>
-    <p><strong>public/index.html</strong>:</p>
-<pre><code>&lt;!DOCTYPE html&gt;
-&lt;html&gt;
+// ==================== 4. Start ====================
+
+app.listen(5000, () => {
+  console.log('Server running at http://localhost:5000');
+});</code></pre>
+
+      <h3>Understanding each piece</h3>
+
+      <table>
+        <thead>
+          <tr><th>Option</th><th>Value</th><th>Why</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>rpName</code></td>
+            <td><code>'Passkey Demo'</code></td>
+            <td>Human-readable name shown in the OS prompt (e.g. "Passkey Demo wants to use Touch ID").</td>
+          </tr>
+          <tr>
+            <td><code>rpId</code></td>
+            <td><code>'localhost'</code></td>
+            <td>
+              The registrable domain. Must be a <strong>suffix</strong> of the origin.
+              For <code>https://app.example.com</code>, valid values are
+              <code>example.com</code> or <code>app.example.com</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><code>origin</code></td>
+            <td><code>'http://localhost:5000'</code></td>
+            <td>
+              The exact origin of your frontend page. No trailing slash. No path.
+              Must include port. This is verified against the browser's
+              <code>clientDataJSON.origin</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><code>storage</code></td>
+            <td><code>new MemoryStorage()</code></td>
+            <td>
+              Development-only in-memory store. All data is lost on restart.
+              See <a href="reference/storage.html">Storage backends</a> for
+              production options.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout warning">
+        <p class="callout-title">⚠️ Origin must match exactly</p>
+        <p>
+          <code>http://localhost:5000</code> is not the same as
+          <code>http://localhost:5000/</code> or <code>http://127.0.0.1:5000</code>.
+          If you get an <code>ORIGIN_MISMATCH</code> error, copy the URL from
+          your browser's address bar and paste it into the <code>origin</code> field.
+        </p>
+      </div>
+
+      <h2 id="step-3">Step 3 — Create the frontend HTML</h2>
+      <p>
+        The HTML shell is straightforward. The critical part is the two script
+        tags at the bottom: first the UMD build (defines
+        <code>window.WebAuthnPasskey</code>), then your <code>app.js</code>.
+      </p>
+
+      <p>Create <strong><code>public/index.html</code></strong>:</p>
+
+      <pre data-lang="html"><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="en"&gt;
 &lt;head&gt;
-  &lt;meta charset="UTF-8"&gt;
+  &lt;meta charset="UTF-8" /&gt;
+  &lt;meta name="viewport" content="width=device-width, initial-scale=1.0" /&gt;
   &lt;title&gt;Passkey Demo&lt;/title&gt;
+  &lt;link rel="stylesheet" href="style.css" /&gt;
 &lt;/head&gt;
 &lt;body&gt;
-  &lt;h1&gt;Passkey Demo&lt;/h1&gt;
+  &lt;main class="auth-container"&gt;
+    &lt;header class="auth-header"&gt;
+      &lt;div class="logo"&gt;🔐&lt;/div&gt;
+      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+      &lt;p class="subtitle"&gt;Passwordless login with biometrics&lt;/p&gt;
+    &lt;/header&gt;
 
-  &lt;input id="username" value="Liora Addo" placeholder="Username"&gt;
-  &lt;button onclick="register()"&gt;Register&lt;/button&gt;
-  &lt;button onclick="login()"&gt;Login&lt;/button&gt;
-  &lt;p id="status"&gt;&lt;/p&gt;
+    &lt;nav class="tabs" role="tablist"&gt;
+      &lt;button class="tab active" data-tab="register" role="tab" type="button"&gt;
+        Register
+      &lt;/button&gt;
+      &lt;button class="tab" data-tab="login" role="tab" type="button"&gt;
+        Login
+      &lt;/button&gt;
+    &lt;/nav&gt;
 
-  &lt;script src="https://unpkg.com/webauthn-passkey/dist/frontend.umd.js"&gt;&lt;/script&gt;
-  &lt;script&gt;
-    const auth = new WebAuthnPasskey.WebAuthnClient({
-      endpoints: {
-        registerOptions: (u) =&gt; `/api/register/options?username=${encodeURIComponent(u)}`,
-        registerVerify: () =&gt; '/api/register/verify',
-        loginOptions: (u) =&gt; `/api/login/options?username=${encodeURIComponent(u)}`,
-        loginVerify: () =&gt; '/api/login/verify',
-      },
-    });
+    &lt;section class="panel active" id="panel-register"&gt;
+      &lt;form id="register-form" class="auth-form"&gt;
+        &lt;label for="register-username"&gt;Username&lt;/label&gt;
+        &lt;input
+          type="text"
+          id="register-username"
+          placeholder="e.g. liora"
+          autocomplete="username webauthn"
+          required
+        /&gt;
+        &lt;button type="submit" class="btn primary" id="register-btn"&gt;
+          &lt;span class="btn-label"&gt;Create Passkey&lt;/span&gt;
+          &lt;span class="spinner" hidden&gt;&lt;/span&gt;
+        &lt;/button&gt;
+      &lt;/form&gt;
+      &lt;p class="hint"&gt;
+        Your browser will prompt for fingerprint, face, or device PIN.
+      &lt;/p&gt;
+    &lt;/section&gt;
 
-    const status = document.getElementById('status');
+    &lt;section class="panel" id="panel-login"&gt;
+      &lt;form id="login-form" class="auth-form"&gt;
+        &lt;label for="login-username"&gt;Username&lt;/label&gt;
+        &lt;input
+          type="text"
+          id="login-username"
+          placeholder="e.g. liora"
+          autocomplete="username webauthn"
+          required
+        /&gt;
+        &lt;button type="submit" class="btn primary" id="login-btn"&gt;
+          &lt;span class="btn-label"&gt;Sign In with Passkey&lt;/span&gt;
+          &lt;span class="spinner" hidden&gt;&lt;/span&gt;
+        &lt;/button&gt;
+      &lt;/form&gt;
+      &lt;p class="hint"&gt;
+        Use the same passkey you registered with on this device.
+      &lt;/p&gt;
+    &lt;/section&gt;
 
-    async function register() {
-      status.textContent = 'Registering…';
-      try {
-        await auth.register(document.getElementById('username').value);
-        status.textContent = '✅ Registered! Now click Login.';
-      } catch (e) {
-        status.textContent = '❌ ' + e.message;
-      }
-    }
+    &lt;div class="status" id="status" role="status" aria-live="polite" hidden&gt;&lt;/div&gt;
 
-    async function login() {
-      status.textContent = 'Waiting for authenticator…';
-      try {
-        const r = await auth.login(document.getElementById('username').value);
-        status.textContent = '✅ Welcome, ' + r.username;
-      } catch (e) {
-        status.textContent = '❌ ' + e.message;
-      }
-    }
-  &lt;/script&gt;
+    &lt;footer class="auth-footer"&gt;
+      &lt;p&gt;Powered by &lt;code&gt;webauthn-passkey&lt;/code&gt;&lt;/p&gt;
+    &lt;/footer&gt;
+  &lt;/main&gt;
+
+  &lt;!-- UMD build from the package, served by our Express server --&gt;
+  &lt;script src="/vendor/webauthn-passkey/frontend.umd.js"&gt;&lt;/script&gt;
+  &lt;script src="app.js"&gt;&lt;/script&gt;
 &lt;/body&gt;
 &lt;/html&gt;</code></pre>
 
-    <h2 id="step-4">Step 4 — Run it</h2>
-<pre><code>node server.js</code></pre>
-    <p>Open <strong>http://localhost:3000</strong> and:</p>
-    <ol>
-      <li>Type a username (default <code>Liora Addo</code>)</li>
-      <li>Click <strong>Register</strong> → your OS prompts for Touch ID / Windows Hello / security key</li>
-      <li>Click <strong>Login</strong> → same prompt → you're logged in</li>
-    </ol>
+      <h3>Why the script order matters</h3>
+      <p>
+        The first <code>&lt;script&gt;</code> loads the package's UMD bundle. It
+        creates a global <code>WebAuthnPasskey</code> object containing the
+        <code>WebAuthnClient</code> class. The second script uses that class.
+        If you reverse them, <code>app.js</code> will throw
+        <code>WebAuthnPasskey is not defined</code>.
+      </p>
 
-    <h2 id="what-happened">What just happened?</h2>
+      <h2 id="step-4">Step 4 — Write the frontend logic</h2>
 
-    <h3>Register</h3>
-    <ol>
-      <li>Frontend calls <code>/api/register/options</code> → server generates a challenge and stores it</li>
-      <li>Frontend calls <code>navigator.credentials.create()</code> → browser/OS prompts for biometrics → authenticator generates a <strong>key pair</strong></li>
-      <li>Private key stays on the device (secure enclave / hardware)</li>
-      <li>Public key + credential ID are sent to <code>/api/register/verify</code></li>
-      <li>Server verifies the attestation and stores the public key</li>
-    </ol>
+      <p>Create <strong><code>public/app.js</code></strong>:</p>
 
-    <h3>Login</h3>
-    <ol>
-      <li>Frontend calls <code>/api/login/options</code> → server generates a fresh challenge</li>
-      <li>Frontend calls <code>navigator.credentials.get()</code> → browser prompts → authenticator signs the challenge with the <strong>private key</strong></li>
-      <li>Signature + authenticator data sent to <code>/api/login/verify</code></li>
-      <li>Server verifies with the stored public key → success!</li>
-    </ol>
+      <pre data-lang="javascript"><code>// ==================== 1. Configure the client ====================
 
-    <div class="callout success">
-      <p class="callout-title">No passwords. No secrets transmitted. Nothing phishable.</p>
-      <p>The private key never leaves the device. Signatures can't be replayed because challenges are single-use.</p>
+const auth = new WebAuthnPasskey.WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) =>
+      `/api/register/options?username=${encodeURIComponent(u)}`,
+    registerVerify: () => '/api/register/verify',
+    loginOptions: (u) =>
+      `/api/login/options?username=${encodeURIComponent(u)}`,
+    loginVerify: () => '/api/login/verify',
+  },
+});
+
+// ==================== 2. DOM references ====================
+
+const tabs = document.querySelectorAll('.tab');
+const panels = {
+  register: document.getElementById('panel-register'),
+  login: document.getElementById('panel-login'),
+};
+const registerForm = document.getElementById('register-form');
+const loginForm = document.getElementById('login-form');
+const registerBtn = document.getElementById('register-btn');
+const loginBtn = document.getElementById('login-btn');
+const statusBox = document.getElementById('status');
+
+// ==================== 3. UI helpers ====================
+
+function showStatus(message, type = 'info') {
+  statusBox.textContent = message;
+  statusBox.className = `status ${type}`;
+  statusBox.hidden = false;
+}
+
+function clearStatus() {
+  statusBox.hidden = true;
+  statusBox.textContent = '';
+}
+
+function setLoading(button, loading) {
+  button.disabled = loading;
+  button.querySelector('.btn-label').style.opacity = loading ? '0.7' : '1';
+  button.querySelector('.spinner').hidden = !loading;
+}
+
+// ==================== 4. Tab switching ====================
+
+tabs.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    tabs.forEach((t) => t.classList.remove('active'));
+    tab.classList.add('active');
+    Object.values(panels).forEach((p) => p.classList.remove('active'));
+    panels[tab.dataset.tab].classList.add('active');
+    clearStatus();
+  });
+});
+
+// ==================== 5. Register ====================
+
+registerForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearStatus();
+
+  const username = document.getElementById('register-username').value.trim();
+  if (!username) {
+    showStatus('Please enter a username.', 'error');
+    return;
+  }
+
+  setLoading(registerBtn, true);
+  showStatus('Waiting for your browser prompt…', 'info');
+
+  try {
+    await auth.register(username);
+    showStatus(`✅ Passkey created for "${username}". You can now log in.`, 'success');
+    registerForm.reset();
+  } catch (err) {
+    const msg = err?.message || 'Registration failed.';
+    if (msg.includes('cancel') || msg.includes('NotAllowed')) {
+      showStatus('Registration cancelled.', 'error');
+    } else {
+      showStatus(`❌ ${msg}`, 'error');
+    }
+  } finally {
+    setLoading(registerBtn, false);
+  }
+});
+
+// ==================== 6. Login ====================
+
+loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearStatus();
+
+  const username = document.getElementById('login-username').value.trim();
+  if (!username) {
+    showStatus('Please enter a username.', 'error');
+    return;
+  }
+
+  setLoading(loginBtn, true);
+  showStatus('Waiting for your browser prompt…', 'info');
+
+  try {
+    await auth.login(username);
+    showStatus(`✅ Welcome back, ${username}!`, 'success');
+    loginForm.reset();
+  } catch (err) {
+    const msg = err?.message || 'Login failed.';
+    if (msg.includes('cancel') || msg.includes('NotAllowed')) {
+      showStatus('Login cancelled.', 'error');
+    } else {
+      showStatus(`❌ ${msg}`, 'error');
+    }
+  } finally {
+    setLoading(loginBtn, false);
+  }
+});
+
+// ==================== 7. Feature detection ====================
+
+if (!window.PublicKeyCredential) {
+  showStatus(
+    '⚠️ This browser does not support WebAuthn. Try Chrome, Safari, Edge, or Firefox on a recent OS.',
+    'error'
+  );
+  registerBtn.disabled = true;
+  loginBtn.disabled = true;
+}</code></pre>
+
+      <h2 id="step-5">Step 5 — Add minimal styling</h2>
+      <p>
+        Create <strong><code>public/style.css</code></strong>. You can customize
+        this freely — it's not part of the passkey flow. Here's a minimal dark
+        theme to get you started:
+      </p>
+
+      <pre data-lang="css"><code>* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #0f1115;
+  color: #e6e8ec;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 1.5rem;
+}
+
+.auth-container {
+  width: 100%;
+  max-width: 400px;
+  background: #1a1d24;
+  border: 1px solid #2e333d;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+
+.auth-header {
+  text-align: center;
+  margin-bottom: 1.75rem;
+}
+
+.logo { font-size: 2.25rem; margin-bottom: 0.5rem; }
+h1 { font-size: 1.5rem; }
+.subtitle { color: #8b919c; font-size: 0.875rem; margin-top: 0.25rem; }
+
+.tabs {
+  display: flex;
+  background: #23272f;
+  border-radius: 8px;
+  padding: 4px;
+  margin-bottom: 1.5rem;
+}
+
+.tab {
+  flex: 1;
+  padding: 0.6rem;
+  border: none;
+  background: transparent;
+  color: #8b919c;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tab.active { background: #6366f1; color: #fff; }
+
+.panel { display: none; }
+.panel.active { display: block; }
+
+.auth-form { display: flex; flex-direction: column; gap: 0.75rem; }
+
+.auth-form label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #8b919c;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.auth-form input {
+  padding: 0.75rem;
+  background: #23272f;
+  border: 1px solid #2e333d;
+  border-radius: 8px;
+  color: #e6e8ec;
+  font-size: 1rem;
+  outline: none;
+}
+
+.auth-form input:focus {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.8rem 1rem;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn.primary { background: #6366f1; color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #4f52e0; }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.hint {
+  margin-top: 0.9rem;
+  font-size: 0.8rem;
+  color: #8b919c;
+  text-align: center;
+}
+
+.status {
+  margin-top: 1.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.status.success { background: rgba(16, 185, 129, 0.12); color: #10b981; }
+.status.error   { background: rgba(239, 68, 68, 0.12); color: #ef4444; }
+.status.info    { background: rgba(99, 102, 241, 0.12); color: #a5a8ff; }
+
+.auth-footer {
+  margin-top: 1.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #2e333d;
+  text-align: center;
+  font-size: 0.75rem;
+  color: #8b919c;
+}</code></pre>
+
+      <h2 id="step-6">Step 6 — Run it</h2>
+
+      <pre data-lang="bash"><code>node server.js
+# → Server running at http://localhost:5000</code></pre>
+
+      <p>Open <code>http://localhost:5000</code> in your browser and:</p>
+      <ol>
+        <li>Type a username (e.g. <code>liora</code>)</li>
+        <li>Click <strong>Create Passkey</strong></li>
+        <li>Your OS prompts for Touch ID / Windows Hello / Face ID</li>
+        <li>Switch to the <strong>Login</strong> tab</li>
+        <li>Enter the same username, click <strong>Sign In</strong></li>
+        <li>Authenticate with biometrics again</li>
+        <li>You see "✅ Welcome back, liora!"</li>
+      </ol>
+
+      <div class="callout success">
+        <p class="callout-title">✅ Done!</p>
+        <p>
+          You've implemented full passkey authentication. The browser stored the
+          private key in your device's secure enclave. Your server stored only the
+          public key. No password was ever created or transmitted.
+        </p>
+      </div>
+
+      <h2 id="what-happened">What happens under the hood?</h2>
+
+      <h3>Registration flow</h3>
+      <pre data-lang="text"><code>1. Frontend: auth.register('liora')
+2. Client:   GET /api/register/options?username=liora
+3. Server:   Generates 32-byte challenge, stores it, returns:
+             {
+               challengeKey: "abc...",
+               publicKey: {
+                 challenge: "base64url...",
+                 rp: { name: "Passkey Demo", id: "localhost" },
+                 user: { id: "...", name: "liora", displayName: "liora" },
+                 pubKeyCredParams: [{ alg: -7 }, { alg: -257 }],
+                 ...
+               }
+             }
+4. Client:   navigator.credentials.create({ publicKey })
+5. Browser:  Prompts for biometrics → authenticator generates P-256 keypair
+             → signs challenge with private key
+             → returns { id, rawId, response: { attestationObject, clientDataJSON } }
+6. Client:   POST /api/register/verify
+             { challengeKey, username, response }
+7. Server:   ✓ Verifies challenge matches
+             ✓ Verifies clientDataJSON.type === 'webauthn.create'
+             ✓ Verifies origin matches
+             ✓ Verifies rpIdHash === sha256('localhost')
+             ✓ Extracts public key from attestationObject
+             ✓ Stores { credentialId, publicKey, counter: 0 } for user
+8. Client:   Shows "✅ Passkey created"</code></pre>
+
+      <h3>Login flow</h3>
+      <pre data-lang="text"><code>1. Frontend: auth.login('liora')
+2. Client:   GET /api/login/options?username=liora
+3. Server:   Generates NEW 32-byte challenge, returns:
+             {
+               challengeKey: "xyz...",
+               publicKey: {
+                 challenge: "base64url...",
+                 rpId: "localhost",
+                 allowCredentials: [{ id: "credId..." }],
+                 ...
+               }
+             }
+4. Client:   navigator.credentials.get({ publicKey })
+5. Browser:  Prompts for biometrics → authenticator finds credential
+             → signs (authData || sha256(clientDataJSON)) with private key
+             → returns { id, response: { authenticatorData, signature, clientDataJSON } }
+6. Client:   POST /api/login/verify
+             { challengeKey, username, response }
+7. Server:   ✓ Verifies challenge matches (single-use!)
+             ✓ Verifies clientDataJSON.type === 'webauthn.get'
+             ✓ Verifies origin matches
+             ✓ Looks up public key for credential ID
+             ✓ Verifies signature using public key
+             ✓ Verifies rpIdHash
+             ✓ Checks counter didn't regress
+             ✓ Updates counter
+8. Client:   Shows "✅ Welcome back"</code></pre>
+
+      <h2 id="common-errors">Common errors and fixes</h2>
+
+      <h3>"ORIGIN_MISMATCH"</h3>
+      <p>
+        The <code>origin</code> in <code>server.js</code> doesn't match the
+        browser URL. Check for:
+      </p>
+      <ul>
+        <li>Trailing slash (<code>http://localhost:5000/</code> is wrong)</li>
+        <li>Wrong port (<code>:5000</code> vs <code>:3000</code>)</li>
+        <li>Protocol mismatch (<code>http</code> vs <code>https</code>)</li>
+        <li>Hostname (<code>localhost</code> vs <code>127.0.0.1</code>)</li>
+      </ul>
+
+      <h3>"Challenge missing or expired"</h3>
+      <p>
+        The challenge was issued but never consumed within the timeout (default 60s).
+        Common causes:
+      </p>
+      <ul>
+        <li>You restarted the server (MemoryStorage loses challenges)</li>
+        <li>You took more than 60s to complete the biometric prompt</li>
+        <li>Multiple tabs — a new tab overwrote the challenge</li>
+      </ul>
+
+      <h3>"WebAuthnPasskey is not defined"</h3>
+      <p>
+        The UMD script didn't load. Check that:
+      </p>
+      <ul>
+        <li><code>/vendor/webauthn-passkey/frontend.umd.js</code> returns 200 in DevTools</li>
+        <li>The script tag comes <strong>before</strong> <code>app.js</code></li>
+        <li><code>express.static</code> for <code>node_modules</code> is mounted</li>
+      </ul>
+
+      <h3>"NotAllowedError"</h3>
+      <p>
+        The user cancelled the biometric prompt. This is normal — just show a
+        "cancelled" message and let them retry.
+      </p>
+
+      <h3>"This browser does not support WebAuthn"</h3>
+      <p>
+        You're either on an old browser or serving from
+        <code>http://</code> non-localhost. WebAuthn requires HTTPS or
+        <code>http://localhost</code>.
+      </p>
+
+      <h2 id="next-steps">Next steps</h2>
+      <p>You've got the basics. Here's where to go next:</p>
+      <ul>
+        <li><a href="installation.html">Installation</a> — all the ways to import the package</li>
+        <li><a href="reference/storage.html">Storage backends</a> — swap MemoryStorage for Postgres, Redis, or D1</li>
+        <li><a href="reference/backend-api.html">Backend API</a> — every class and method</li>
+        <li><a href="frontend/react.html">React example</a> — production React integration</li>
+        <li><a href="guides/security.html">Security</a> — production checklist</li>
+        <li><a href="guides/deployment.html">Deployment</a> — ship to production</li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="index.html">Docs</a>
+        </p>
+      </footer>
     </div>
-
-    <h2 id="next-steps">Next steps</h2>
-    <ul>
-      <li><a href="installation.html">Installation</a> for production builds</li>
-      <li><a href="core-concepts.html">Core Concepts</a> to understand WebAuthn in depth</li>
-      <li><a href="backend-api.html">Backend API</a> for the full server API</li>
-      <li><a href="adapters.html">Adapters</a> to swap Express for Fastify, Koa, or Hono</li>
-      <li><a href="storage.html">Storage</a> to persist users in Postgres, Redis, etc.</li>
-    </ul>
-
-    <footer class="footer">
-      <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
-    </footer>
   </main>
 
-  <script src="./assets/script.js"></script>
-  <script src="./assets/search.js"></script>
+  <script src="assets/highlight.js"></script>
+  <script src="assets/script.js"></script>
 </body>
 </html>

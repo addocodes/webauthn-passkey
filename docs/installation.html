@@ -1,169 +1,132 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Installation — webauthn-passkey</title>
-  <meta name="description" content="Install webauthn-passkey in Node.js, browsers, and any framework. CJS, ESM, UMD, TypeScript.">
-  <link rel="stylesheet" href="assets/style.css">
-  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <meta name="description" content="Install webauthn-passkey in Node.js, browsers, and any framework. CJS, ESM, UMD, TypeScript." />
+  <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
-  <header class="header">
-    <button class="menu-toggle" aria-label="Menu" type="button">☰</button>
-    <a href="index.html" class="header-brand">
-      <span class="logo">WP</span>
-      webauthn-passkey
-    </a>
-    <nav class="header-nav">
-      <a href="getting-started.html">Get Started</a>
-      <a href="backend-api.html">API</a>
-      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
-    </nav>
-  </header>
-
-  <aside class="sidebar">
-    <h3>Getting Started</h3>
-    <ul>
-      <li><a href="index.html">Overview</a></li>
-      <li><a href="getting-started.html">Quick Start</a></li>
-      <li><a href="installation.html">Installation</a></li>
-      <li><a href="core-concepts.html">Core Concepts</a></li>
-    </ul>
-    <h3>API Reference</h3>
-    <ul>
-      <li><a href="backend-api.html">Backend API</a></li>
-      <li><a href="frontend-api.html">Frontend API</a></li>
-      <li><a href="adapters.html">Adapters</a></li>
-      <li><a href="storage.html">Storage</a></li>
-      <li><a href="errors.html">Errors</a></li>
-      <li><a href="core-module.html">Core Module</a></li>
-    </ul>
-    <h3>Guides</h3>
-    <ul>
-      <li><a href="security.html">Security</a></li>
-      <li><a href="deployment.html">Deployment</a></li>
-      <li><a href="testing.html">Testing</a></li>
-      <li><a href="typescript.html">TypeScript</a></li>
-    </ul>
-    <h3>Help</h3>
-    <ul>
-      <li><a href="migration.html">Migration</a></li>
-      <li><a href="troubleshooting.html">Troubleshooting</a></li>
-      <li><a href="faq.html">FAQ</a></li>
-      <li><a href="changelog.html">Changelog</a></li>
-    </ul>
-  </aside>
-
   <main class="main">
-    <p class="breadcrumbs">
-      <a href="index.html">Home</a><span>›</span>Installation
-    </p>
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="index.html">Home</a>
+        <span class="sep">›</span>
+        Installation
+      </p>
 
-    <h1>Installation</h1>
-    <p class="lead">
-      Install <code>webauthn-passkey</code> in your project — backend, frontend, or both.
-      Zero runtime dependencies. Works with Node 18+, any modern browser, and every
-      major package manager and bundler.
-    </p>
+      <h1>Installation</h1>
+      <p class="lead">
+        Install <code>webauthn-passkey</code> in your project — backend,
+        frontend, or both. Zero runtime dependencies. Works with Node 18+, any
+        modern browser, and every major package manager and bundler.
+      </p>
 
-    <!-- ================================================================ -->
-    <h2 id="requirements">Requirements</h2>
+      <h2 id="requirements">Requirements</h2>
 
-    <h3>Server runtime</h3>
-    <table>
-      <thead>
-        <tr><th>Requirement</th><th>Minimum</th><th>Recommended</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>Node.js</td><td>18.0.0</td><td>20 LTS or 22 LTS</td></tr>
-        <tr><td>Operating system</td><td>Linux, macOS, Windows</td><td>Linux (production)</td></tr>
-        <tr><td>Architecture</td><td>x64, arm64</td><td>any</td></tr>
-        <tr><td>Module system</td><td>CJS <em>or</em> ESM</td><td>either</td></tr>
-      </tbody>
-    </table>
+      <h3>Server runtime</h3>
+      <table>
+        <thead>
+          <tr><th>Requirement</th><th>Minimum</th><th>Recommended</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Node.js</td><td>18.0.0</td><td>20 LTS or 22 LTS</td></tr>
+          <tr><td>Operating system</td><td>Linux, macOS, Windows</td><td>Linux (production)</td></tr>
+          <tr><td>Architecture</td><td>x64, arm64</td><td>any</td></tr>
+          <tr><td>Module system</td><td>CJS <em>or</em> ESM</td><td>either</td></tr>
+        </tbody>
+      </table>
 
-    <div class="callout info">
-      <p class="callout-title">Node 18 is the hard floor</p>
-      <p>The library uses <code>crypto.webcrypto</code> and <code>node:test</code>, both stable since Node 18. Node 16 and below are not supported.</p>
-    </div>
+      <div class="callout info">
+        <p class="callout-title">Node 18 is the hard floor</p>
+        <p>
+          The library uses <code>crypto.webcrypto</code> and <code>node:test</code>,
+          both stable since Node 18. Node 16 and below are not supported.
+        </p>
+      </div>
 
-    <h3>Browser support</h3>
-    <table>
-      <thead>
-        <tr><th>Browser</th><th>Minimum</th><th>Notes</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>Chrome</td><td>108</td><td>Full passkey support</td></tr>
-        <tr><td>Edge</td><td>108</td><td>Chromium-based — same as Chrome</td></tr>
-        <tr><td>Safari (macOS)</td><td>16</td><td>Touch ID, iCloud Keychain</td></tr>
-        <tr><td>Safari (iOS)</td><td>16</td><td>Face ID, Touch ID</td></tr>
-        <tr><td>Firefox</td><td>119</td><td>Security keys, no platform biometrics on all OSes</td></tr>
-        <tr><td>Chrome (Android)</td><td>108</td><td>Fingerprint, face unlock</td></tr>
-        <tr><td>Samsung Internet</td><td>20</td><td>Chromium-based</td></tr>
-      </tbody>
-    </table>
+      <h3>Browser support</h3>
+      <table>
+        <thead>
+          <tr><th>Browser</th><th>Minimum</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Chrome</td><td>108</td><td>Full passkey support</td></tr>
+          <tr><td>Edge</td><td>108</td><td>Chromium-based — same as Chrome</td></tr>
+          <tr><td>Safari (macOS)</td><td>16</td><td>Touch ID, iCloud Keychain</td></tr>
+          <tr><td>Safari (iOS)</td><td>16</td><td>Face ID, Touch ID</td></tr>
+          <tr><td>Firefox</td><td>119</td><td>Security keys, platform biometrics on most OSes</td></tr>
+          <tr><td>Chrome (Android)</td><td>108</td><td>Fingerprint, face unlock</td></tr>
+          <tr><td>Samsung Internet</td><td>20</td><td>Chromium-based</td></tr>
+        </tbody>
+      </table>
 
-    <div class="callout warning">
-      <p class="callout-title">Graceful degradation is required</p>
-      <p>Older browsers expose <code>window.PublicKeyCredential</code> as <code>undefined</code>. Always feature-detect and offer a fallback (password, magic link) — see the <a href="troubleshooting.html#credentials-undefined">troubleshooting guide</a>.</p>
-    </div>
+      <div class="callout warning">
+        <p class="callout-title">Graceful degradation is required</p>
+        <p>
+          Older browsers expose <code>window.PublicKeyCredential</code> as
+          <code>undefined</code>. Always feature-detect and offer a fallback
+          (password, magic link).
+        </p>
+      </div>
 
-    <h3>Transport</h3>
-    <ul>
-      <li><strong>Production:</strong> HTTPS with a valid certificate</li>
-      <li><strong>Development:</strong> <code>http://localhost</code> or <code>http://127.0.0.1</code></li>
-      <li><strong>Not allowed:</strong> <code>http://192.168.x.x</code>, <code>http://0.0.0.0</code>, or any non-localhost HTTP origin</li>
-    </ul>
+      <h3>Transport</h3>
+      <ul>
+        <li><strong>Production:</strong> HTTPS with a valid certificate</li>
+        <li><strong>Development:</strong> <code>http://localhost</code> or <code>http://127.0.0.1</code></li>
+        <li><strong>Not allowed:</strong> <code>http://192.168.x.x</code>, <code>http://0.0.0.0</code>, or any non-localhost HTTP origin</li>
+      </ul>
 
-    <!-- ================================================================ -->
-    <h2 id="install">Install the package</h2>
+      <h2 id="install">Install the package</h2>
 
-    <h3>npm</h3>
-<pre><code>npm install webauthn-passkey</code></pre>
+      <h3>npm</h3>
+      <pre data-lang="bash"><code>npm install webauthn-passkey</code></pre>
 
-    <h3>pnpm</h3>
-<pre><code>pnpm add webauthn-passkey</code></pre>
+      <h3>pnpm</h3>
+      <pre data-lang="bash"><code>pnpm add webauthn-passkey</code></pre>
 
-    <h3>yarn</h3>
-<pre><code>yarn add webauthn-passkey</code></pre>
+      <h3>yarn</h3>
+      <pre data-lang="bash"><code>yarn add webauthn-passkey</code></pre>
 
-    <h3>bun</h3>
-<pre><code>bun add webauthn-passkey</code></pre>
+      <h3>bun</h3>
+      <pre data-lang="bash"><code>bun add webauthn-passkey</code></pre>
 
-    <h3>Deno (via npm: specifier)</h3>
-<pre><code>import { WebAuthn, MemoryStorage } from 'npm:webauthn-passkey';</code></pre>
+      <h3>Deno (via npm: specifier)</h3>
+      <pre data-lang="javascript"><code>import { WebAuthn, MemoryStorage } from 'npm:webauthn-passkey';</code></pre>
 
-    <div class="callout success">
-      <p class="callout-title">Zero postinstall scripts</p>
-      <p>No native compilation, no <code>node-gyp</code>, no binary downloads. The package installs in under a second on any platform.</p>
-    </div>
+      <div class="callout success">
+        <p class="callout-title">Zero postinstall scripts</p>
+        <p>
+          No native compilation, no <code>node-gyp</code>, no binary downloads.
+          The package installs in under a second on any platform.
+        </p>
+      </div>
 
-    <!-- ================================================================ -->
-    <h2 id="importing">Importing</h2>
+      <h2 id="importing">Importing</h2>
 
-    <h3>CommonJS (Node backend)</h3>
-<pre><code>const { WebAuthn, MemoryStorage, ExpressAdapter } = require('webauthn-passkey');</code></pre>
+      <h3>CommonJS (Node backend)</h3>
+      <pre data-lang="javascript"><code>const { WebAuthn, MemoryStorage, ExpressAdapter } = require('webauthn-passkey');</code></pre>
 
-    <h3>ESM (Node backend or bundler)</h3>
-<pre><code>import { WebAuthn, MemoryStorage, ExpressAdapter } from 'webauthn-passkey';</code></pre>
+      <h3>ESM (Node backend or bundler)</h3>
+      <pre data-lang="javascript"><code>import { WebAuthn, MemoryStorage, ExpressAdapter } from 'webauthn-passkey';</code></pre>
 
-    <h3>Browser ESM (bundlers — Vite, Webpack, Rollup, esbuild)</h3>
-<pre><code>import { WebAuthnClient } from 'webauthn-passkey/frontend';</code></pre>
+      <h3>Browser ESM (bundlers — Vite, Webpack, Rollup, esbuild)</h3>
+      <pre data-lang="javascript"><code>import { WebAuthnClient } from 'webauthn-passkey/frontend';</code></pre>
 
-    <h3>Browser UMD (&lt;script&gt; tag)</h3>
-<pre><code>&lt;script src="https://unpkg.com/webauthn-passkey/dist/frontend.umd.js"&gt;&lt;/script&gt;
+      <h3>Browser UMD (&lt;script&gt; tag)</h3>
+      <pre data-lang="html"><code>&lt;script src="https://unpkg.com/webauthn-passkey/dist/frontend.umd.js"&gt;&lt;/script&gt;
 &lt;script&gt;
   const auth = new WebAuthnPasskey.WebAuthnClient({
     endpoints: { /* ... */ },
   });
 &lt;/script&gt;</code></pre>
 
-    <h3>CDN via jsDelivr</h3>
-<pre><code>&lt;script src="https://cdn.jsdelivr.net/npm/webauthn-passkey/dist/frontend.umd.js"&gt;&lt;/script&gt;</code></pre>
+      <h3>CDN via jsDelivr</h3>
+      <pre data-lang="html"><code>&lt;script src="https://cdn.jsdelivr.net/npm/webauthn-passkey/dist/frontend.umd.js"&gt;&lt;/script&gt;</code></pre>
 
-    <h3>Subpath imports</h3>
-<pre><code>// Only the static Core façade
+      <h3>Subpath imports</h3>
+      <pre data-lang="javascript"><code>// Only the static Core façade
 const { Core } = require('webauthn-passkey/core');
 
 // Only the error class
@@ -175,375 +138,130 @@ const { StorageAdapter } = require('webauthn-passkey/storage');
 // Only the Adapter base class
 const { Adapter } = require('webauthn-passkey/adapters');</code></pre>
 
-    <!-- ================================================================ -->
-    <h2 id="package-contents">What's in the package</h2>
+      <h2 id="package-contents">What's in the package</h2>
 
-    <table>
-      <thead>
-        <tr><th>File</th><th>Format</th><th>Purpose</th><th>Size</th></tr>
-      </thead>
-      <tbody>
-        <tr><td><code>src/index.js</code></td><td>CJS</td><td>Entry for <code>require()</code> on Node</td><td>~1 KB</td></tr>
-        <tr><td><code>src/index.d.ts</code></td><td>TypeScript</td><td>Types for the main entry</td><td>~3 KB</td></tr>
-        <tr><td><code>src/WebAuthn.js</code></td><td>CJS</td><td>Main orchestrator class</td><td>~6 KB</td></tr>
-        <tr><td><code>src/ChallengeManager.js</code></td><td>CJS</td><td>Challenge issuance + consumption</td><td>~1 KB</td></tr>
-        <tr><td><code>src/core/Core.js</code></td><td>CJS</td><td>Static façade for primitives</td><td>~2 KB</td></tr>
-        <tr><td><code>src/core/Cbor.js</code></td><td>CJS</td><td>CBOR decoder</td><td>~2 KB</td></tr>
-        <tr><td><code>src/core/Cose.js</code></td><td>CJS</td><td>COSE → KeyObject conversion</td><td>~1 KB</td></tr>
-        <tr><td><code>src/core/AuthData.js</code></td><td>CJS</td><td>authenticatorData parser</td><td>~1 KB</td></tr>
-        <tr><td><code>src/core/Base64Url.js</code></td><td>CJS</td><td>base64url codec</td><td>~0.5 KB</td></tr>
-        <tr><td><code>src/storage/StorageAdapter.js</code></td><td>CJS</td><td>Abstract base class</td><td>~0.5 KB</td></tr>
-        <tr><td><code>src/storage/MemoryStorage.js</code></td><td>CJS</td><td>In-memory reference impl</td><td>~2 KB</td></tr>
-        <tr><td><code>src/adapters/*.js</code></td><td>CJS</td><td>Express, Fastify, Koa, Hono, Node</td><td>~1 KB each</td></tr>
-        <tr><td><code>src/frontend/WebAuthnClient.js</code></td><td>ESM</td><td>Browser client source</td><td>~4 KB</td></tr>
-        <tr><td><code>dist/frontend.esm.js</code></td><td>ESM bundle</td><td>Standalone ESM bundle</td><td>~3 KB</td></tr>
-        <tr><td><code>dist/frontend.umd.js</code></td><td>UMD</td><td>Minified IIFE for &lt;script&gt;</td><td>~2.5 KB</td></tr>
-        <tr><td><code>dist/webauthn-passkey.cjs</code></td><td>CJS bundle</td><td>Bundled Node build</td><td>~15 KB</td></tr>
-        <tr><td><code>dist/webauthn-passkey.esm.js</code></td><td>ESM bundle</td><td>Bundled Node ESM build</td><td>~15 KB</td></tr>
-        <tr><td><code>dist/webauthn-passkey.umd.js</code></td><td>UMD</td><td>For unusual Node contexts</td><td>~15 KB</td></tr>
-      </tbody>
-    </table>
+      <table>
+        <thead>
+          <tr><th>File</th><th>Format</th><th>Purpose</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>src/index.js</code></td><td>CJS</td><td>Entry for <code>require()</code> on Node</td></tr>
+          <tr><td><code>src/index.d.ts</code></td><td>TypeScript</td><td>Types for the main entry</td></tr>
+          <tr><td><code>src/WebAuthn.js</code></td><td>CJS</td><td>Main orchestrator class</td></tr>
+          <tr><td><code>src/ChallengeManager.js</code></td><td>CJS</td><td>Challenge issuance + consumption</td></tr>
+          <tr><td><code>src/core/Core.js</code></td><td>CJS</td><td>Static façade for primitives</td></tr>
+          <tr><td><code>src/core/Cbor.js</code></td><td>CJS</td><td>CBOR decoder</td></tr>
+          <tr><td><code>src/core/Cose.js</code></td><td>CJS</td><td>COSE → KeyObject conversion (ES256 + RS256)</td></tr>
+          <tr><td><code>src/core/AuthData.js</code></td><td>CJS</td><td>authenticatorData parser</td></tr>
+          <tr><td><code>src/storage/*.js</code></td><td>CJS</td><td>Storage adapter + MemoryStorage</td></tr>
+          <tr><td><code>src/adapters/*.js</code></td><td>CJS</td><td>Express, Fastify, Koa, Hono, Node adapters</td></tr>
+          <tr><td><code>src/frontend/WebAuthnClient.js</code></td><td>ESM</td><td>Browser client source</td></tr>
+          <tr><td><code>dist/frontend.esm.js</code></td><td>ESM bundle</td><td>Standalone ESM bundle</td></tr>
+          <tr><td><code>dist/frontend.umd.js</code></td><td>UMD</td><td>Minified IIFE for &lt;script&gt;</td></tr>
+          <tr><td><code>dist/webauthn-passkey.cjs</code></td><td>CJS bundle</td><td>Bundled Node build</td></tr>
+          <tr><td><code>dist/webauthn-passkey.esm.js</code></td><td>ESM bundle</td><td>Bundled Node ESM build</td></tr>
+        </tbody>
+      </table>
 
-    <p><strong>Unpacked size:</strong> ~40 KB. <strong>Gzipped:</strong> ~9 KB.</p>
+      <p><strong>Unpacked size:</strong> ~40 KB. <strong>Gzipped:</strong> ~9 KB.</p>
 
-    <!-- ================================================================ -->
-    <h2 id="framework-notes">Framework-specific notes</h2>
+      <h2 id="framework-notes">Framework-specific notes</h2>
 
-    <h3>Express</h3>
-<pre><code>const express = require('express');
-const { WebAuthn, MemoryStorage, ExpressAdapter } = require('webauthn-passkey');
+      <p>
+        Each framework has its own page with full setup instructions:
+      </p>
+      <ul>
+        <li><a href="backend/express.html">Express</a></li>
+        <li><a href="backend/fastify.html">Fastify</a></li>
+        <li><a href="backend/koa.html">Koa</a></li>
+        <li><a href="backend/hono.html">Hono</a></li>
+        <li><a href="backend/node-http.html">Raw Node http</a></li>
+        <li><a href="backend/nextjs.html">Next.js</a></li>
+        <li><a href="backend/nuxt.html">Nuxt</a></li>
+        <li><a href="backend/cloudflare-workers.html">Cloudflare Workers</a></li>
+        <li><a href="backend/aws-lambda.html">AWS Lambda</a></li>
+        <li><a href="backend/deno.html">Deno</a></li>
+        <li><a href="backend/bun.html">Bun</a></li>
+      </ul>
 
-const app = express();
-app.use(express.json());
+      <h2 id="verifying">Verifying the installation</h2>
+      <p>
+        Run this after installing to confirm everything works:
+      </p>
 
-const wa = new WebAuthn({
-  rpName: 'My App', rpId: 'localhost', origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
-app.use('/api', new ExpressAdapter(wa).router(express));
-app.listen(3000);</code></pre>
-
-    <h3>Fastify</h3>
-<pre><code>const fastify = require('fastify')();
-const { WebAuthn, MemoryStorage, FastifyAdapter } = require('webauthn-passkey');
-
-const wa = new WebAuthn({
-  rpName: 'My App', rpId: 'localhost', origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
-fastify.register((f) => new FastifyAdapter(wa).register(f), { prefix: '/api' });
-fastify.listen({ port: 3000 });</code></pre>
-
-    <h3>Koa</h3>
-<pre><code>const Koa = require('koa');
-const Router = require('@koa/router');
-const bodyParser = require('koa-bodyparser');
-const { WebAuthn, MemoryStorage, KoaAdapter } = require('webauthn-passkey');
-
-const app = new Koa();
-app.use(bodyParser());
-
-const wa = new WebAuthn({
-  rpName: 'My App', rpId: 'localhost', origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
-const router = new Router();
-new KoaAdapter(wa).mount(router, '/api');
-app.use(router.routes());
-app.use(router.allowedMethods());
-app.listen(3000);</code></pre>
-
-    <h3>Hono</h3>
-<pre><code>const { Hono } = require('hono');
-const { serve } = require('@hono/node-server');
-const { WebAuthn, MemoryStorage, HonoAdapter } = require('webauthn-passkey');
-
-const app = new Hono();
-const wa = new WebAuthn({
-  rpName: 'My App', rpId: 'localhost', origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
-new HonoAdapter(wa).mount(app, '/api');
-serve({ fetch: app.fetch, port: 3000 });</code></pre>
-
-    <h3>Next.js (App Router)</h3>
-<pre><code>// app/api/webauthn/[...slug]/route.js
-import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
-import { Hono } from 'hono';
-import { handle } from 'hono/vercel';
-import { PrismaStorage } from '@/lib/PrismaStorage';
-
-const app = new Hono();
-const wa = new WebAuthn({
-  rpName: 'My Next App',
-  rpId: 'example.com',
-  origin: 'https://example.com',
-  storage: new PrismaStorage(),
-});
-new HonoAdapter(wa).mount(app, '/api/webauthn');
-
-export const GET = handle(app);
-export const POST = handle(app);</code></pre>
-
-    <h3>Nuxt 3</h3>
-<pre><code>// server/api/webauthn/[...].js
-import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
-
-const wa = new WebAuthn({
-  rpName: 'My Nuxt App',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new PrismaStorage(),
-});
-
-const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
-
-export default defineEventHandler((event) =>
-  handler(event.node.req, event.node.res)
-);</code></pre>
-
-    <h3>Cloudflare Workers</h3>
-<pre><code>import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
-import { Hono } from 'hono';
-import { D1Storage } from './D1Storage';
-
-export default {
-  async fetch(req, env) {
-    const app = new Hono();
-    const wa = new WebAuthn({
-      rpName: 'My App',
-      rpId: 'example.com',
-      origin: 'https://example.com',
-      storage: new D1Storage(env.DB),
-    });
-    new HonoAdapter(wa).mount(app);
-    return app.fetch(req);
-  },
-};</code></pre>
-
-    <!-- ================================================================ -->
-    <h2 id="typescript-setup">TypeScript setup</h2>
-
-    <p>No <code>@types/*</code> package required — declarations ship in the package.</p>
-
-    <h3>Recommended tsconfig.json (backend)</h3>
-<pre><code>{
-  "compilerOptions": {
-    "target": "ES2020",
-    "module": "commonjs",
-    "moduleResolution": "node",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "lib": ["ES2020"]
-  }
-}</code></pre>
-
-    <h3>Recommended tsconfig.json (frontend)</h3>
-<pre><code>{
-  "compilerOptions": {
-    "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "strict": true,
-    "lib": ["ES2020", "DOM", "DOM.Iterable"]
-  }
-}</code></pre>
-
-    <h3>Basic usage</h3>
-<pre><code>import { WebAuthn, MemoryStorage, WebAuthnError } from 'webauthn-passkey';
-import type {
-  RegistrationOptions,
-  AuthenticationOptions,
-  RegistrationResponse,
-  AuthenticationResponse,
-} from 'webauthn-passkey';
-
-const wa = new WebAuthn({
-  rpName: 'My App',
-  rpId: 'example.com',
-  origin: 'https://example.com',
-  storage: new MemoryStorage(),
-});
-
-const opts: RegistrationOptions = await wa.generateRegistrationOptions({
-  username: 'Liora Addo',
-});
-
-try {
-  const result = await wa.verifyRegistration({
-    challengeKey: opts.challengeKey,
-    response,
-    username: 'Liora Addo',
-  });
-  console.log(result.verified, result.username);
-} catch (err) {
-  if (err instanceof WebAuthnError) console.log(err.code);
-}</code></pre>
-
-    <p>See the full <a href="typescript.html">TypeScript guide</a> for custom storage typing and frontend types.</p>
-
-    <!-- ================================================================ -->
-    <h2 id="bundler-notes">Bundler notes</h2>
-
-    <h3>Vite</h3>
-    <p>Works out of the box. No config needed.</p>
-<pre><code>import { WebAuthnClient } from 'webauthn-passkey/frontend';</code></pre>
-
-    <h3>Webpack 5</h3>
-    <p>Works out of the box. If you use <code>resolve.conditionNames</code>, add:</p>
-<pre><code>resolve: {
-  conditionNames: ['import', 'module', 'browser', 'default'],
-}</code></pre>
-
-    <h3>Rollup</h3>
-    <p>Works out of the box. If you're bundling for Node, mark <code>crypto</code> and <code>http</code> as external:</p>
-<pre><code>external: ['crypto', 'http', 'fs', 'path'],</code></pre>
-
-    <h3>esbuild</h3>
-    <p>For Node builds, mark built-ins as external:</p>
-<pre><code>esbuild.build({
-  entryPoints: ['src/index.js'],
-  bundle: true,
-  platform: 'node',
-  external: ['crypto', 'http', 'fs', 'path'],
-});</code></pre>
-
-    <h3>Parcel 2</h3>
-    <p>Works out of the box.</p>
-
-    <h3>Astro</h3>
-    <p>Works out of the box. Server endpoints use the Node adapter:</p>
-<pre><code>// src/pages/api/webauthn/[...path].js
-import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
-
-const handler = new NodeAdapter(wa, { basePath: '/api/webauthn' }).handler();
-
-export async function GET({ request }) { /* ... */ }
-export async function POST({ request }) { /* ... */ }</code></pre>
-
-    <!-- ================================================================ -->
-    <h2 id="cdn">CDN usage</h2>
-
-    <p>Drop the UMD build into any HTML page — no bundler, no build step:</p>
-
-<pre><code>&lt;!DOCTYPE html&gt;
-&lt;html&gt;
-&lt;head&gt;
-  &lt;title&gt;Passkey Demo&lt;/title&gt;
-&lt;/head&gt;
-&lt;body&gt;
-  &lt;button id="register"&gt;Register&lt;/button&gt;
-  &lt;button id="login"&gt;Login&lt;/button&gt;
-
-  &lt;script src="https://unpkg.com/webauthn-passkey/dist/frontend.umd.js"&gt;&lt;/script&gt;
-  &lt;script&gt;
-    const auth = new WebAuthnPasskey.WebAuthnClient({
-      endpoints: {
-        registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
-        registerVerify: () =&gt; '/api/register/verify',
-        loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
-        loginVerify: () =&gt; '/api/login/verify',
-      },
-    });
-
-    document.getElementById('register').onclick = () =&gt;
-      auth.register('Liora Addo').catch(console.error);
-
-    document.getElementById('login').onclick = () =&gt;
-      auth.login('Liora Addo').then(console.log).catch(console.error);
-  &lt;/script&gt;
-&lt;/body&gt;
-&lt;/html&gt;</code></pre>
-
-    <h3>Version pinning (recommended)</h3>
-    <p>Use a specific version for reproducible builds:</p>
-<pre><code>&lt;script src="https://unpkg.com/webauthn-passkey@1.0.0/dist/frontend.umd.js"&gt;&lt;/script&gt;</code></pre>
-
-    <!-- ================================================================ -->
-    <h2 id="verifying">Verifying the installation</h2>
-
-    <p>Run this snippet after installation. If it prints without errors, you're good:</p>
-
-<pre><code>// verify.js
+      <pre data-lang="javascript"><code>// verify.js
 const { WebAuthn, Core, WebAuthnError } = require('webauthn-passkey');
 
 console.log('WebAuthn      :', typeof WebAuthn);        // 'function'
 console.log('Core.cbor     :', typeof Core.cbor);       // 'function'
 console.log('WebAuthnError :', typeof WebAuthnError);  // 'function'
-console.log('Challenge     :', Core.randomChallenge()); // 43-char string
+console.log('Challenge     :', Core.randomChallenge()); // 43-char base64url
 
-// Sanity check the P-256 crypto
+// Sanity check P-256 crypto
 const crypto = require('crypto');
-const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', {
+  namedCurve: 'P-256',
+});
 const data = Buffer.from('test');
-const sig = crypto.sign('sha256', data, { key: privateKey, dsaEncoding: 'der' });
-const ok = Core.verifySignature(publicKey.export({ format: 'der', type: 'spki' }), sig, data);
+const sig = crypto.sign('sha256', data, {
+  key: privateKey, dsaEncoding: 'der',
+});
+const ok = Core.verifySignature(
+  publicKey.export({ format: 'der', type: 'spki' }),
+  sig,
+  data
+);
 console.log('Signature ok  :', ok); // true</code></pre>
 
-<pre><code>node verify.js
+      <pre data-lang="bash"><code>node verify.js
 # WebAuthn      : function
 # Core.cbor     : function
 # WebAuthnError : function
 # Challenge     : x7K2aB9...
 # Signature ok  : true</code></pre>
 
-    <!-- ================================================================ -->
-    <h2 id="troubleshooting-install">Troubleshooting installation</h2>
+      <h2 id="troubleshooting">Troubleshooting</h2>
 
-    <h3>"Cannot find module 'webauthn-passkey'"</h3>
-    <ul>
-      <li>Run <code>npm install</code> in the same directory as your <code>package.json</code></li>
-      <li>If using a monorepo, ensure the package is hoisted or installed in the correct workspace</li>
-      <li>Delete <code>node_modules/</code> and <code>package-lock.json</code>, then reinstall</li>
-    </ul>
+      <h3>"Cannot find module 'webauthn-passkey'"</h3>
+      <ul>
+        <li>Run <code>npm install</code> in the same directory as your <code>package.json</code></li>
+        <li>If using a monorepo, ensure the package is hoisted or installed in the correct workspace</li>
+        <li>Delete <code>node_modules/</code> and <code>package-lock.json</code>, then reinstall</li>
+      </ul>
 
-    <h3>"Cannot use import statement outside a module"</h3>
-    <p>You're trying to use ESM in a CJS project. Two fixes:</p>
-    <ul>
-      <li>Use <code>require()</code> instead of <code>import</code></li>
-      <li>Or add <code>"type": "module"</code> to your <code>package.json</code> and use ESM throughout</li>
-    </ul>
+      <h3>"Cannot use import statement outside a module"</h3>
+      <p>Two fixes:</p>
+      <ul>
+        <li>Use <code>require()</code> instead of <code>import</code></li>
+        <li>Or add <code>"type": "module"</code> to your <code>package.json</code></li>
+      </ul>
 
-    <h3>"navigator.credentials is undefined" in the browser</h3>
-    <ul>
-      <li>You're not on <code>http://localhost</code> or HTTPS</li>
-      <li>Your browser doesn't support passkeys (see <a href="#requirements">browser support</a>)</li>
-      <li>You loaded the backend entry instead of the frontend — use <code>webauthn-passkey/frontend</code></li>
-    </ul>
+      <h3>"navigator.credentials is undefined" in the browser</h3>
+      <ul>
+        <li>You're not on <code>http://localhost</code> or HTTPS</li>
+        <li>Your browser doesn't support passkeys</li>
+        <li>You loaded the backend entry instead of the frontend — use <code>webauthn-passkey/frontend</code></li>
+      </ul>
 
-    <h3>TypeScript can't find types</h3>
-    <ul>
-      <li>Ensure <code>"moduleResolution"</code> is <code>"node"</code> or <code>"bundler"</code> (not <code>"classic"</code>)</li>
-      <li>Ensure <code>"skipLibCheck": false</code> during initial debugging</li>
-      <li>Delete <code>node_modules/.cache/</code> and restart your editor</li>
-    </ul>
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="getting-started.html">Getting Started</a> — build your first flow</li>
+        <li><a href="project-layout.html">Project Layout</a> — canonical file structures</li>
+        <li><a href="reference/backend-api.html">Backend API</a> — every method documented</li>
+        <li><a href="reference/storage.html">Storage</a> — connect a real database</li>
+      </ul>
 
-    <h3>Peer dependency warnings</h3>
-    <p><code>webauthn-passkey</code> has <strong>zero peer dependencies</strong>. If you see warnings, they're from another package.</p>
-
-    <!-- ================================================================ -->
-    <h2 id="next">Next steps</h2>
-
-    <ul>
-      <li><a href="getting-started.html">Getting Started</a> — build your first passkey flow in 10 minutes</li>
-      <li><a href="core-concepts.html">Core Concepts</a> — understand how WebAuthn works</li>
-      <li><a href="adapters.html">Adapters</a> — pick your framework</li>
-      <li><a href="storage.html">Storage</a> — connect a real database</li>
-      <li><a href="security.html">Security</a> — production checklist</li>
-    </ul>
-
-    <footer class="footer">
-      <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
-    </footer>
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
   </main>
 
-  <script src="./assets/script.js"></script>
-  <script src="./assets/search.js"></script>
+  <script src="assets/highlight.js"></script>
+  <script src="assets/script.js"></script>
 </body>
 </html>

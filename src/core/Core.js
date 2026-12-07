@@ -19,9 +19,31 @@ class Core {
     return crypto.createHash('sha256').update(data).digest();
   }
 
+  /**
+   * Verify a WebAuthn signature.
+   * Branches on the public key's type:
+   *   - EC  (P-256, ES256) → ECDSA signature, DER-encoded
+   *   - RSA (RS256)        → PKCS#1 v1.5 signature, raw bytes
+   */
   static verifySignature(publicKeyDer, signature, signedData) {
-    const key = crypto.createPublicKey({ key: publicKeyDer, format: 'der', type: 'spki' });
-    return crypto.verify('sha256', signedData, { key, dsaEncoding: 'der' }, signature);
+    const key = crypto.createPublicKey({
+      key: publicKeyDer,
+      format: 'der',
+      type: 'spki',
+    });
+
+    if (key.asymmetricKeyType === 'rsa' || key.asymmetricKeyType === 'rsa-pss') {
+      // RS256 — PKCS#1 v1.5 with SHA-256 (rsa-pss also uses SHA-256 here)
+      return crypto.verify('sha256', signedData, key, signature);
+    }
+
+    // ES256 — ECDSA, DER-encoded signature
+    return crypto.verify(
+      'sha256',
+      signedData,
+      { key, dsaEncoding: 'der' },
+      signature
+    );
   }
 
   static verifyClientData(clientDataJsonB64, { challenge, type, origins }) {

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adapters — webauthn-passkey</title>
+  <meta name="description" content="Reference for ExpressAdapter, FastifyAdapter, KoaAdapter, HonoAdapter, NodeAdapter." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="adapters.html">Reference</a><span class="sep">›</span>
+        Adapters
+      </p>
+
+      <h1>Adapters</h1>
+      <p class="lead">
+        Adapters translate between framework-specific <code>req</code>/<code>res</code>
+        and the framework-agnostic <code>WebAuthn</code> class. Every adapter
+        is ~20 lines — you can write your own for any framework.
+      </p>
+
+      <h2 id="available">Available adapters</h2>
+      <table>
+        <thead><tr><th>Adapter</th><th>Framework</th><th>Import</th></tr></thead>
+        <tbody>
+          <tr><td><code>ExpressAdapter</code></td><td>Express 4/5</td><td rowspan="5"><code>require('webauthn-passkey')</code></td></tr>
+          <tr><td><code>FastifyAdapter</code></td><td>Fastify 4/5</td></tr>
+          <tr><td><code>KoaAdapter</code></td><td>Koa 2 + @koa/router</td></tr>
+          <tr><td><code>HonoAdapter</code></td><td>Hono 3/4</td></tr>
+          <tr><td><code>NodeAdapter</code></td><td>Raw <code>http</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="express">ExpressAdapter</h2>
+      <pre data-lang="javascript"><code>const express = require('express');
+const { WebAuthn, MemoryStorage, ExpressAdapter } = require('webauthn-passkey');
+
+const app = express();
+app.use(express.json());
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+// Mount all four routes at /api
+app.use('/api', new ExpressAdapter(wa).router(express));
+
+// Custom base path
+app.use('/auth/webauthn', new ExpressAdapter(wa).router(express));</code></pre>
+
+      <p><strong>Routes mounted:</strong></p>
+      <ul>
+        <li><code>GET /register/options</code></li>
+        <li><code>POST /register/verify</code></li>
+        <li><code>GET /login/options</code></li>
+        <li><code>POST /login/verify</code></li>
+      </ul>
+
+      <h2 id="fastify">FastifyAdapter</h2>
+      <pre data-lang="javascript"><code>const fastify = require('fastify')();
+const { WebAuthn, MemoryStorage, FastifyAdapter } = require('webauthn-passkey');
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+fastify.register(
+  (f) =&gt; new FastifyAdapter(wa).register(f),
+  { prefix: '/api' }
+);</code></pre>
+
+      <h2 id="koa">KoaAdapter</h2>
+      <pre data-lang="javascript"><code>const Koa = require('koa');
+const Router = require('@koa/router');
+const bodyParser = require('koa-bodyparser');
+const { WebAuthn, MemoryStorage, KoaAdapter } = require('webauthn-passkey');
+
+const app = new Koa();
+app.use(bodyParser());
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+const router = new Router();
+new KoaAdapter(wa).mount(router, '/api');
+app.use(router.routes()).use(router.allowedMethods());</code></pre>
+
+      <h2 id="hono">HonoAdapter</h2>
+      <pre data-lang="javascript"><code>const { Hono } = require('hono');
+const { serve } = require('@hono/node-server');
+const { WebAuthn, MemoryStorage, HonoAdapter } = require('webauthn-passkey');
+
+const app = new Hono();
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+serve({ fetch: app.fetch, port: 3000 });</code></pre>
+
+      <h2 id="node">NodeAdapter</h2>
+      <pre data-lang="javascript"><code>const http = require('http');
+const { WebAuthn, MemoryStorage, NodeAdapter } = require('webauthn-passkey');
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
+
+http.createServer(async (req, res) =&gt; {
+  const handled = await handler(req, res);
+  if (handled === false) {
+    res.writeHead(404);
+    res.end('Not found');
+  }
+}).listen(3000);</code></pre>
+
+      <p>
+        The <code>handler()</code> returns an async function
+        <code>(req, res) =&gt; Promise&lt;boolean | void&gt;</code>.
+        It returns <code>false</code> for non-matching URLs, so you can
+        chain handlers.
+      </p>
+
+      <h2 id="custom">Writing a custom adapter</h2>
+      <p>
+        Extend the base <code>Adapter</code> class:
+      </p>
+
+      <pre data-lang="javascript"><code>const { Adapter } = require('webauthn-passkey');
+
+class MyFrameworkAdapter extends Adapter {
+  async registerOptions(req, res) {
+    const out = await this.webauthn.generateRegistrationOptions({
+      username: req.query.username,
+      displayName: req.query.displayName,
+    });
+    res.send(200, out);
+  }
+
+  async registerVerify(req, res) {
+    const out = await this.webauthn.verifyRegistration(req.body);
+    res.send(200, out);
+  }
+
+  async loginOptions(req, res) {
+    const out = await this.webauthn.generateLoginOptions({
+      username: req.query.username,
+    });
+    res.send(200, out);
+  }
+
+  async loginVerify(req, res) {
+    const out = await this.webauthn.verifyLogin(req.body);
+    res.send(200, out);
+  }
+}</code></pre>
+
+      <p><strong>Interface</strong> (from <code>Adapter</code>):</p>
+      <table>
+        <thead><tr><th>Method</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>registerOptions()</code></td><td>GET /register/options</td></tr>
+          <tr><td><code>registerVerify()</code></td><td>POST /register/verify</td></tr>
+          <tr><td><code>loginOptions()</code></td><td>GET /login/options</td></tr>
+          <tr><td><code>loginVerify()</code></td><td>POST /login/verify</td></tr>
+          <tr><td><code>handleError(err, send)</code></td><td>Uniform error formatting</td></tr>
+        </tbody>
+      </table>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

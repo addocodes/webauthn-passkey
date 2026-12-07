@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Troubleshooting — webauthn-passkey</title>
+  <meta name="description" content="Fix common webauthn-passkey errors: SecurityError, ORIGIN_MISMATCH, challenge issues, and more." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="troubleshooting.html">Guides</a><span class="sep">›</span>
+        Troubleshooting
+      </p>
+
+      <h1>Troubleshooting</h1>
+      <p class="lead">
+        Common errors, their causes, and how to fix them.
+      </p>
+
+      <h2 id="browser">Browser errors</h2>
+
+      <h3>SecurityError</h3>
+      <div class="callout danger">
+        <p class="callout-title">Message</p>
+        <p><code>SecurityError: The operation is insecure</code></p>
+      </div>
+      <p><strong>Cause:</strong> Page is not served from a secure context.</p>
+      <p><strong>Fix:</strong></p>
+      <ul>
+        <li>Use HTTPS in production</li>
+        <li>Use <code>http://localhost</code> in development</li>
+        <li>Not <code>http://192.168.x.x</code> or <code>http://0.0.0.0</code></li>
+      </ul>
+
+      <h3>NotAllowedError</h3>
+      <div class="callout warning">
+        <p class="callout-title">Message</p>
+        <p><code>NotAllowedError: The operation either timed out or was not allowed</code></p>
+      </div>
+      <p><strong>Cause:</strong> User cancelled the biometric prompt, or the operation wasn't triggered by a user gesture.</p>
+      <p><strong>Fix:</strong> Make sure the call is triggered by a click, not on page load.</p>
+
+      <pre data-lang="javascript"><code>// ❌ Fails — no user gesture
+useEffect(() =&gt; {
+  auth.register('liora');
+}, []);
+
+// ✅ Works — triggered by click
+&lt;button onClick={() =&gt; auth.register('liora')}&gt;Register&lt;/button&gt;</code></pre>
+
+      <h3>InvalidStateError</h3>
+      <div class="callout warning">
+        <p class="callout-title">Message</p>
+        <p><code>InvalidStateError: The user attempted to register an authenticator that is already registered</code></p>
+      </div>
+      <p><strong>Cause:</strong> The authenticator already has a passkey for this user.</p>
+      <p><strong>Fix:</strong> Treat it as "already registered — try login instead".</p>
+
+      <h2 id="server">Server errors</h2>
+
+      <h3>ORIGIN_MISMATCH</h3>
+      <div class="callout danger">
+        <p class="callout-title">Message</p>
+        <p><code>WebAuthnError: Origin mismatch</code> (code: <code>ORIGIN_MISMATCH</code>)</p>
+      </div>
+      <p><strong>Cause:</strong> The browser reported an origin your server doesn't allow.</p>
+      <p><strong>Common culprits:</strong></p>
+      <table>
+        <thead><tr><th>Your config</th><th>Browser reports</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td><code>http://localhost:3000/</code></td><td><code>http://localhost:3000</code></td><td>Remove trailing slash</td></tr>
+          <tr><td><code>http://localhost</code></td><td><code>http://localhost:3000</code></td><td>Include the port</td></tr>
+          <tr><td><code>https://example.com</code></td><td><code>http://example.com</code></td><td>Match the protocol</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Challenge mismatch</h3>
+      <p><strong>Common causes:</strong></p>
+      <ol>
+        <li>Multiple tabs overwrote each other's challenge</li>
+        <li>Server restarted (MemoryStorage loses challenges)</li>
+        <li>challengeKey mismatch (client echoed wrong key)</li>
+      </ol>
+
+      <h3>Challenge expired</h3>
+      <p><strong>Causes:</strong></p>
+      <ul>
+        <li>User took longer than <code>challengeTimeout</code></li>
+        <li>Challenge already consumed (double-submit)</li>
+        <li>Storage TTL expired</li>
+      </ul>
+      <p><strong>Fix:</strong> Increase <code>challengeTimeout</code> to 120s.</p>
+
+      <h3>RP ID hash mismatch</h3>
+      <p>
+        <code>rpId</code> in config doesn't match what the browser used.
+        Ensure it's a suffix of the origin.
+      </p>
+
+      <h3>Counter regression</h3>
+      <div class="callout danger">
+        <p class="callout-title">Security feature</p>
+        <p>
+          The sign counter decreased — possible cloned authenticator.
+          Don't auto-dismiss. Investigate.
+        </p>
+      </div>
+      <p><strong>Real-world causes:</strong></p>
+      <ul>
+        <li>User restored from a backup</li>
+        <li>Multi-device confusion</li>
+        <li>Authenticator firmware reset</li>
+      </ul>
+
+      <h3>User not found</h3>
+      <p>User has no registered credentials. Prompt them to register first.</p>
+
+      <h2 id="test-errors">Test errors</h2>
+
+      <h3>MODULE_NOT_FOUND on <code>npm test</code></h3>
+      <p><strong>Fix:</strong> Use a quoted glob in <code>package.json</code>:</p>
+      <pre data-lang="javascript"><code>{
+  "scripts": {
+    "test": "node --test \"test/unit/**/*.test.js\""
+  }
+}</code></pre>
+
+      <h3>Cannot use import statement outside a module</h3>
+      <p><strong>Fix:</strong> Create <code>src/frontend/package.json</code> with <code>{"type": "module"}</code>.</p>
+
+      <h3>navigator.credentials is undefined in tests</h3>
+      <p><strong>Fix:</strong> Use <code>Object.defineProperty</code>:</p>
+      <pre data-lang="javascript"><code>Object.defineProperty(globalThis, 'navigator', {
+  value: { credentials: { create: async () =&gt; ({ /* ... */ }) } },
+  writable: true,
+  configurable: true,
+});</code></pre>
+
+      <h2 id="deployment-errors">Deployment errors</h2>
+
+      <h3>Works locally, fails behind a proxy</h3>
+      <p><strong>Fix:</strong> Ensure <code>Content-Type: application/json</code> is forwarded; for nginx, add <code>proxy_request_buffering off;</code>.</p>
+
+      <h3>CORS errors</h3>
+      <p>
+        Frontend at <code>app.example.com</code> calling <code>api.example.com</code>:
+      </p>
+      <ul>
+        <li>Add <code>credentials: 'include'</code> to fetch</li>
+        <li>Set <code>Access-Control-Allow-Origin</code> to exact frontend origin</li>
+        <li>Set <code>Access-Control-Allow-Credentials: true</code></li>
+      </ul>
+
+      <h2 id="getting-help">Getting help</h2>
+      <ul>
+        <li><a href="https://github.com/addocodes/webauthn-passkey/issues">GitHub Issues</a></li>
+        <li><a href="../faq.html">FAQ</a></li>
+        <li><a href="security.html">Security</a></li>
+        <li><a href="../reference/errors.html">Errors</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

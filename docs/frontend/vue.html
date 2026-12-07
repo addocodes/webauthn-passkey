@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vue 3 — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Vue 3 Composition API. Reactive refs, composables, and script setup." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="vanilla.html">Frontend</a>
+        <span class="sep">›</span>
+        Vue 3
+      </p>
+
+      <h1>Vue 3</h1>
+      <p class="lead">
+        Vue 3's Composition API is a natural fit for <code>WebAuthnClient</code>.
+        Wrap the client in a <code>usePasskey()</code> composable and import
+        it into any component.
+      </p>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install webauthn-passkey
+# or if starting fresh
+npm create vue@latest my-app</code></pre>
+
+      <h2 id="composable">The <code>usePasskey</code> composable</h2>
+
+      <pre data-lang="javascript"><code>// src/composables/usePasskey.js
+import { ref, onMounted } from 'vue';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const client = new WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) =&gt;
+      `/api/register/options?username=${encodeURIComponent(u)}`,
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt;
+      `/api/login/options?username=${encodeURIComponent(u)}`,
+    loginVerify: () =&gt; '/api/login/verify',
+  },
+});
+
+export function usePasskey() {
+  const loading = ref(false);
+  const error = ref(null);
+  const supported = ref(true);
+
+  onMounted(() =&gt; {
+    supported.value = typeof window !== 'undefined' &amp;&amp; !!window.PublicKeyCredential;
+  });
+
+  async function register(username, displayName = 'Liora Addo') {
+    loading.value = true;
+    error.value = null;
+    try {
+      return await client.register(username, displayName);
+    } catch (e) {
+      error.value = e.message;
+      throw e;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function login(username) {
+    loading.value = true;
+    error.value = null;
+    try {
+      return await client.login(username);
+    } catch (e) {
+      error.value = e.message;
+      throw e;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  return { register, login, loading, error, supported };
+}</code></pre>
+
+      <h2 id="component">Login component</h2>
+
+      <pre data-lang="html"><code>&lt;!-- src/components/Login.vue --&gt;
+&lt;script setup&gt;
+import { ref } from 'vue';
+import { usePasskey } from '@/composables/usePasskey';
+
+const username = ref('liora');
+const status = ref('');
+const { register, login, loading, supported } = usePasskey();
+
+async function handleRegister() {
+  status.value = 'Waiting for biometric prompt…';
+  try {
+    await register(username.value, 'Liora Addo');
+    status.value = `✅ Passkey created for "${username.value}".`;
+  } catch (e) {
+    status.value = e.name === 'NotAllowedError'
+      ? 'Registration cancelled.'
+      : `❌ ${e.message}`;
+  }
+}
+
+async function handleLogin() {
+  status.value = 'Waiting for biometric prompt…';
+  try {
+    await login(username.value);
+    status.value = '✅ Welcome back, Liora Addo!';
+  } catch (e) {
+    status.value = e.name === 'NotAllowedError'
+      ? 'Login cancelled.'
+      : `❌ ${e.message}`;
+  }
+}
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;div class="login-card"&gt;
+    &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+
+    &lt;p v-if="!supported" class="error"&gt;
+      ⚠️ Your browser does not support WebAuthn.
+    &lt;/p&gt;
+
+    &lt;input
+      v-model="username"
+      type="text"
+      placeholder="liora"
+      autocomplete="username webauthn"
+      :disabled="loading"
+    /&gt;
+
+    &lt;button @click="handleRegister" :disabled="loading"&gt;
+      {{ loading ? 'Waiting…' : 'Create Passkey' }}
+    &lt;/button&gt;
+
+    &lt;button @click="handleLogin" :disabled="loading"&gt;
+      {{ loading ? 'Waiting…' : 'Sign In' }}
+    &lt;/button&gt;
+
+    &lt;p v-if="status" class="status"&gt;{{ status }}&lt;/p&gt;
+  &lt;/div&gt;
+&lt;/template&gt;</code></pre>
+
+      <h2 id="nuxt">Nuxt 3</h2>
+      <p>
+        For Nuxt 3, the composable works identically. Just place it in
+        <code>composables/</code> (Nuxt auto-imports) and use
+        <code>defineEventHandler</code> on the backend. See the
+        <a href="nuxt.html">Nuxt page</a>.
+      </p>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="svelte.html">Svelte</a> — reactive stores</li>
+        <li><a href="react.html">React</a> — hooks</li>
+        <li><a href="nuxt.html">Nuxt 3</a> — full-stack Vue</li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

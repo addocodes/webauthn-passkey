@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deno — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Deno. Native TypeScript, secure by default, npm: imports." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="express.html">Backend</a>
+        <span class="sep">›</span>
+        Deno
+      </p>
+
+      <h1>Deno</h1>
+      <p class="lead">
+        Deno runs <code>webauthn-passkey</code> natively via the
+        <code>npm:</code> import specifier. No build step, no
+        <code>node_modules</code>, no configuration. Deno's native TypeScript
+        support means you get full autocomplete out of the box.
+      </p>
+
+      <div class="callout info">
+        <p class="callout-title">🦕 Deno 1.28+ required</p>
+        <p>
+          The <code>npm:</code> specifier was added in Deno 1.28. Use Deno 2.0
+          or later for the best experience.
+        </p>
+      </div>
+
+      <h2 id="basic">Basic setup with Hono</h2>
+
+      <pre data-lang="javascript"><code>// server.ts
+import { Hono } from 'npm:hono';
+import {
+  WebAuthn,
+  MemoryStorage,
+  HonoAdapter,
+} from 'npm:webauthn-passkey';
+
+const app = new Hono();
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:8000',
+  storage: new MemoryStorage(),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+
+Deno.serve({ port: 8000 }, app.fetch);</code></pre>
+
+      <p>Run it:</p>
+      <pre data-lang="bash"><code>deno run --allow-net server.ts</code></pre>
+
+      <h2 id="native-deno">Native Deno (no Hono)</h2>
+      <p>
+        You can also use the <code>NodeAdapter</code> with Deno's Node
+        compatibility layer:
+      </p>
+
+      <pre data-lang="javascript"><code>// server.ts
+import {
+  WebAuthn,
+  MemoryStorage,
+  NodeAdapter,
+} from 'npm:webauthn-passkey';
+import { createServer } from 'node:http';
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:8000',
+  storage: new MemoryStorage(),
+});
+
+const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
+
+const server = createServer(async (req, res) => {
+  const handled = await handler(req, res);
+  if (handled !== false) return;
+
+  res.writeHead(404);
+  res.end('Not found');
+});
+
+server.listen(8000, () => {
+  console.log('→ http://localhost:8000');
+});</code></pre>
+
+      <h2 id="deno-kv">Deno KV storage</h2>
+      <p>
+        Deno has a built-in KV store that's perfect for WebAuthn data:
+      </p>
+
+      <pre data-lang="javascript"><code>// DenoKVStorage.ts
+import { StorageAdapter } from 'npm:webauthn-passkey';
+
+export class DenoKVStorage extends StorageAdapter {
+  constructor(kv: Deno.Kv) {
+    super();
+    this.kv = kv;
+  }
+
+  async getUserByUsername(username: string) {
+    const res = await this.kv.get(['user', username]);
+    return res.value as any;
+  }
+
+  async saveUser({ id, username }: { id: Buffer; username: string }) {
+    const user = { id: Array.from(id), username, credentials: [] };
+    await this.kv.set(['user', username], user);
+    return user;
+  }
+
+  async saveCredential({ username, credentialId, publicKey, counter }: any) {
+    const user = await this.getUserByUsername(username);
+    user.credentials.push({
+      id: Array.from(credentialId),
+      publicKey: Array.from(publicKey),
+      counter,
+    });
+    await this.kv.set(['user', username], user);
+  }
+
+  async updateCredentialCounter(username: string, credentialId: Buffer, counter: number) {
+    const user = await this.getUserByUsername(username);
+    if (!user) return;
+    const cred = user.credentials.find(
+      (c: any) => Buffer.from(c.id).equals(credentialId)
+    );
+    if (cred) cred.counter = counter;
+    await this.kv.set(['user', username], user);
+  }
+
+  async saveChallenge(key: string, data: any) {
+    const expiresIn = Math.max(data.expiresAt - Date.now(), 60_000);
+    await this.kv.set(['challenge', key], data, { expireIn: expiresIn });
+  }
+
+  async consumeChallenge(key: string) {
+    const res = await this.kv.get(['challenge', key]);
+    if (!res.value) return null;
+    await this.kv.delete(['challenge', key]);
+    if (res.value.expiresAt < Date.now()) return null;
+    return res.value as any;
+  }
+}</code></pre>
+
+      <p>Use it:</p>
+
+      <pre data-lang="javascript"><code>import { WebAuthn, HonoAdapter } from 'npm:webauthn-passkey';
+import { Hono } from 'npm:hono';
+import { DenoKVStorage } from './DenoKVStorage.ts';
+
+const kv = await Deno.openKv();
+const app = new Hono();
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:8000',
+  storage: new DenoKVStorage(kv),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+Deno.serve({ port: 8000 }, app.fetch);</code></pre>
+
+      <h2 id="deploy">Deploy to Deno Deploy</h2>
+
+      <pre data-lang="bash"><code>deployctl deploy --project=passkey-auth server.ts</code></pre>
+
+      <p>
+        Or connect a GitHub repository at
+        <a href="https://dash.deno.com">dash.deno.com</a> — pushes to
+        <code>main</code> auto-deploy.
+      </p>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="bun.html">Bun</a> — the other modern runtime</li>
+        <li><a href="hono.html">Hono</a> — cross-runtime framework</li>
+        <li><a href="../reference/storage.html">Storage backends</a></li>
+        <li><a href="../guides/deployment.html">Deployment guide</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

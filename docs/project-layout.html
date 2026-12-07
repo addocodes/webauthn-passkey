@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Layout — webauthn-passkey</title>
+  <meta name="description" content="Canonical folder structure for webauthn-passkey apps — with and without a bundler." />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="index.html">Home</a>
+        <span class="sep">›</span>
+        Project Layout
+      </p>
+
+      <h1>Project Layout</h1>
+      <p class="lead">
+        The canonical file structure for a <code>webauthn-passkey</code>
+        app. Two variants — no bundler, and with bundler — share the same
+        backend but differ in how the frontend is organized.
+      </p>
+
+      <h2 id="vanilla">Vanilla layout (no bundler)</h2>
+      <p>
+        Everything lives in <code>public/</code>. The browser loads
+        <code>app.js</code> as a plain script. The UMD build of
+        <code>webauthn-passkey</code> is loaded first from
+        <code>/vendor/webauthn-passkey/</code> (served by your own Express
+        server from <code>node_modules</code>).
+      </p>
+
+      <div class="file-tree">
+<span class="folder">express-vanilla/</span>
+├── <span class="folder">node_modules/</span>              <span class="comment"># npm dependencies</span>
+├── <span class="folder">public/</span>                    <span class="comment"># static files served at /</span>
+│   ├── <span class="file">app.js</span>                <span class="comment"># frontend logic</span>
+│   ├── <span class="file">index.html</span>            <span class="comment"># UI</span>
+│   └── <span class="file">style.css</span>             <span class="comment"># styles</span>
+├── <span class="file">package.json</span>              <span class="comment"># deps + scripts</span>
+├── <span class="file">package-lock.json</span>         <span class="comment"># locked versions</span>
+└── <span class="file">server.js</span>                 <span class="comment"># express + webauthn-passkey</span>
+      </div>
+
+      <h3>File responsibilities</h3>
+      <table>
+        <thead><tr><th>Path</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>public/index.html</code></td>
+            <td>Loads <code>/vendor/webauthn-passkey/frontend.umd.js</code>, then <code>app.js</code>. Contains the DOM for register + login.</td>
+          </tr>
+          <tr>
+            <td><code>public/app.js</code></td>
+            <td>Instantiates <code>WebAuthnPasskey.WebAuthnClient</code>, wires up forms, calls <code>auth.register()</code> and <code>auth.login()</code>.</td>
+          </tr>
+          <tr>
+            <td><code>public/style.css</code></td>
+            <td>Styling. No build step — served raw.</td>
+          </tr>
+          <tr>
+            <td><code>server.js</code></td>
+            <td>Express app. Serves <code>public/</code> and <code>node_modules/webauthn-passkey/dist/</code>. Mounts <code>/api</code> via <code>ExpressAdapter</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="bundler">Bundler layout</h2>
+      <p>
+        Frontend moves to <code>src/</code>. Vite (or Webpack/Rollup)
+        compiles it to <code>dist/</code>. Express serves <code>dist/</code>.
+      </p>
+
+      <div class="file-tree">
+<span class="folder">express-bundler/</span>
+├── <span class="folder">src/</span>                       <span class="comment"># frontend source</span>
+│   ├── <span class="file">main.js</span>                <span class="comment"># imports WebAuthnClient</span>
+│   ├── <span class="file">index.html</span>            <span class="comment"># entry HTML</span>
+│   └── <span class="file">style.css</span>             <span class="comment"># styles</span>
+├── <span class="folder">dist/</span>                      <span class="comment"># build output (gitignored)</span>
+├── <span class="folder">node_modules/</span>
+├── <span class="file">package.json</span>
+├── <span class="file">package-lock.json</span>
+├── <span class="file">server.js</span>                 <span class="comment"># express + serves dist/</span>
+└── <span class="file">vite.config.js</span>            <span class="comment"># dev proxy /api → :5000</span>
+      </div>
+
+      <h3>File responsibilities</h3>
+      <table>
+        <thead><tr><th>Path</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>src/index.html</code></td>
+            <td>Entry HTML. Contains <code>&lt;script type="module" src="/main.js"&gt;</code> — Vite injects the built bundle here.</td>
+          </tr>
+          <tr>
+            <td><code>src/main.js</code></td>
+            <td><code>import { WebAuthnClient } from 'webauthn-passkey/frontend'</code>. Same logic as the vanilla case.</td>
+          </tr>
+          <tr>
+            <td><code>src/style.css</code></td>
+            <td>Imported from <code>main.js</code> — bundled into the output.</td>
+          </tr>
+          <tr>
+            <td><code>server.js</code></td>
+            <td>Identical to vanilla, but serves <code>dist/</code>.</td>
+          </tr>
+          <tr>
+            <td><code>vite.config.js</code></td>
+            <td>Dev proxy <code>/api</code> → <code>:5000</code>. Build output to <code>dist/</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="server-file">What goes in <code>server.js</code>?</h2>
+      <p>Regardless of bundler vs no-bundler, <code>server.js</code> is the same 5 steps:</p>
+      <ol>
+        <li>Create Express app + JSON middleware</li>
+        <li>Configure <code>WebAuthn</code> with rpName / rpId / origin / storage</li>
+        <li>Serve static assets (<code>public/</code> or <code>dist/</code>)</li>
+        <li>Mount <code>/api</code> via <code>ExpressAdapter(wa).router(express)</code></li>
+        <li><code>app.listen()</code></li>
+      </ol>
+
+      <pre data-lang="javascript"><code>const express = require('express');
+const path = require('path');
+const {
+  WebAuthn,
+  MemoryStorage,
+  ExpressAdapter,
+} = require('webauthn-passkey');
+
+const app = express();
+app.use(express.json());
+
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'localhost',
+  origin: 'http://localhost:5000',
+  storage: new MemoryStorage(),
+});
+
+// Vanilla: app.use(express.static('public'));
+// Bundler: app.use(express.static('dist'));
+app.use(express.static(path.join(__dirname, 'dist')));
+
+app.use('/api', new ExpressAdapter(wa).router(express));
+
+app.listen(5000);</code></pre>
+
+      <h2 id="package-json">What goes in <code>package.json</code>?</h2>
+
+      <p><strong>Minimal (vanilla):</strong></p>
+      <pre data-lang="json"><code>{
+  "name": "my-passkey-app",
+  "version": "1.0.0",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.0",
+    "cors": "^2.8.5",
+    "webauthn-passkey": "^1.0.0"
+  }
+}</code></pre>
+
+      <p><strong>With Vite:</strong></p>
+      <pre data-lang="json"><code>{
+  "name": "my-passkey-app",
+  "version": "1.0.0",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "concurrently \"npm:dev:api\" \"npm:dev:frontend\"",
+    "dev:api": "node server.js",
+    "dev:frontend": "vite",
+    "build": "vite build",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.0",
+    "cors": "^2.8.5",
+    "webauthn-passkey": "^1.0.0"
+  },
+  "devDependencies": {
+    "concurrently": "^8.0.0",
+    "vite": "^5.0.0"
+  }
+}</code></pre>
+
+      <h2 id="naming">File naming conventions</h2>
+      <table>
+        <thead><tr><th>File</th><th>Convention</th></tr></thead>
+        <tbody>
+          <tr><td><code>server.js</code></td><td>Entry point for Node — required for <code>node server.js</code></td></tr>
+          <tr><td><code>app.js</code></td><td>Frontend logic (vanilla). Free to rename.</td></tr>
+          <tr><td><code>main.js</code></td><td>Frontend entry (bundler). Conventional.</td></tr>
+          <tr><td><code>style.css</code></td><td>Global stylesheet. Convention.</td></tr>
+          <tr><td><code>index.html</code></td><td>Default served at <code>/</code></td></tr>
+          <tr><td><code>vite.config.js</code></td><td>Vite config — auto-detected</td></tr>
+          <tr><td><code>webpack.config.js</code></td><td>Webpack config — auto-detected</td></tr>
+        </tbody>
+      </table>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="assets/highlight.js"></script>
+  <script src="assets/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Migration — webauthn-passkey</title>
+  <meta name="description" content="Migrate from @simplewebauthn, fido2-lib, or roll-your-own WebAuthn to webauthn-passkey." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="migration.html">Guides</a><span class="sep">›</span>
+        Migration
+      </p>
+
+      <h1>Migration</h1>
+      <p class="lead">
+        WebAuthn credentials are portable. The stored public keys and
+        credential IDs are standard — you can migrate libraries without
+        forcing users to re-register.
+      </p>
+
+      <h2 id="from-simplewebauthn">From <code>@simplewebauthn</code></h2>
+
+      <p><strong>Before:</strong></p>
+      <pre data-lang="javascript"><code>import {
+  generateRegistrationOptions,
+  verifyRegistrationResponse,
+} from '@simplewebauthn/server';
+
+const options = await generateRegistrationOptions({
+  rpName: 'Liora Addo',
+  rpID: 'example.com',
+  userID: Buffer.from('...'),
+  userName: 'liora',
+  attestationType: 'none',
+});
+
+const verification = await verifyRegistrationResponse({
+  response: body,
+  expectedChallenge: storedChallenge,
+  expectedOrigin: 'https://example.com',
+  expectedRPID: 'example.com',
+});
+
+if (verification.verified) {
+  const { credentialID, credentialPublicKey, counter } = verification.registrationInfo;
+}</code></pre>
+
+      <p><strong>After:</strong></p>
+      <pre data-lang="javascript"><code>const { WebAuthn } = require('webauthn-passkey');
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new MyStorage(),
+});
+
+const opts = await wa.generateRegistrationOptions({
+  username: 'liora',
+  displayName: 'Liora Addo',
+});
+
+const result = await wa.verifyRegistration({
+  challengeKey: body.challengeKey,
+  response: body.response,
+  username: 'liora',
+});</code></pre>
+
+      <h3>Storage migration</h3>
+      <p>
+        <code>@simplewebauthn</code> stores raw COSE key bytes.
+        <code>webauthn-passkey</code> stores SPKI DER. Convert once during
+        migration:
+      </p>
+
+      <pre data-lang="javascript"><code>const { Core } = require('webauthn-passkey');
+
+const coseKey = Core.cbor.decode(Buffer.from(oldCredential.credentialPublicKey));
+const publicKey = Core.cose.toPublicKey(coseKey);
+const spki = publicKey.export({ format: 'der', type: 'spki' });
+
+await storage.saveCredential({
+  username: oldUser.username,
+  credentialId: Buffer.from(oldCredential.credentialID),
+  publicKey: spki,
+  counter: oldCredential.counter,
+});</code></pre>
+
+      <h2 id="from-fido2-lib">From <code>fido2-lib</code></h2>
+
+      <p><strong>Before:</strong></p>
+      <pre data-lang="javascript"><code>const { Fido2Lib } = require('fido2-lib');
+const f2l = new Fido2Lib({
+  timeout: 60000,
+  rpId: 'example.com',
+  rpName: 'Liora Addo',
+  attestation: 'none',
+});
+
+const regOpts = await f2l.attestationOptions();
+const regResult = await f2l.attestationResult(body, regOpts);</code></pre>
+
+      <p><strong>After:</strong> Same as <code>@simplewebauthn</code> — use the <code>WebAuthn</code> class.</p>
+
+      <h2 id="from-roll-your-own">From roll-your-own</h2>
+      <p>
+        If you built your own verification, map your code to <code>Core</code>:
+      </p>
+
+      <table>
+        <thead><tr><th>Your old code</th><th><code>webauthn-passkey</code> equivalent</th></tr></thead>
+        <tbody>
+          <tr><td>Base64url encode/decode</td><td><code>Core.base64url.encode/decode</code></td></tr>
+          <tr><td>CBOR decode</td><td><code>Core.cbor.decode</code></td></tr>
+          <tr><td>COSE → public key</td><td><code>Core.cose.toPublicKey</code></td></tr>
+          <tr><td>Parse authData</td><td><code>new Core.AuthData(buffer)</code></td></tr>
+          <tr><td>Verify signature</td><td><code>Core.verifySignature(spki, sig, data)</code></td></tr>
+          <tr><td>Verify clientDataJSON</td><td><code>Core.verifyClientData(b64, { challenge, type, origins })</code></td></tr>
+          <tr><td>Challenge generation</td><td><code>Core.randomChallenge()</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="sessions">Session handling</h2>
+
+      <p><strong>Before:</strong></p>
+      <pre data-lang="javascript"><code>const result = await verifyLogin({ ... });
+if (result.verified) {
+  req.session.user = result.user;
+}</code></pre>
+
+      <p><strong>After:</strong></p>
+      <pre data-lang="javascript"><code>const result = await wa.verifyLogin({ challengeKey, response, username: 'liora' });
+if (result.verified) {
+  req.session.user = { username: result.username };
+  req.session.regenerate(() =&gt; { /* ... */ }); // rotate session ID
+}</code></pre>
+
+      <h2 id="dual-mode">Running old + new side by side</h2>
+
+      <pre data-lang="javascript"><code>// Old library handles existing credentials
+app.post('/api/auth/old', oldVerificationHandler);
+
+// New library handles new registrations
+app.use('/api/auth/v2', new ExpressAdapter(wa).router(express));</code></pre>
+
+      <h2 id="migration-script">Complete migration script</h2>
+
+      <pre data-lang="javascript"><code>const { PrismaClient } = require('@prisma/client');
+const { Core } = require('webauthn-passkey');
+
+const prisma = new PrismaClient();
+
+async function migrate() {
+  const oldCreds = await prisma.$queryRaw`
+    SELECT user_id, credential_id, public_key, counter
+    FROM simplewebauthn_credentials
+  `;
+
+  for (const old of oldCreds) {
+    try {
+      const coseKey = Core.cbor.decode(Buffer.from(old.public_key));
+      const keyObject = Core.cose.toPublicKey(coseKey);
+      const spki = keyObject.export({ format: 'der', type: 'spki' });
+
+      await prisma.credential.create({
+        data: {
+          id: Buffer.from(old.credential_id),
+          userId: old.user_id,
+          publicKey: spki,
+          counter: old.counter,
+        },
+      });
+
+      console.log(`✅ Migrated credential for user ${old.user_id}`);
+    } catch (err) {
+      console.error(`❌ Failed for user ${old.user_id}:`, err.message);
+    }
+  }
+}
+
+migrate()
+  .then(() =&gt; console.log('Migration complete'))
+  .catch(console.error)
+  .finally(() =&gt; prisma.$disconnect());</code></pre>
+
+      <div class="callout success">
+        <p class="callout-title">Verify after migration</p>
+        <p>
+          Ask a test user (e.g. <code>liora</code>) to log in with their
+          existing passkey. If <code>verifyLogin()</code> returns
+          <code>{ verified: true }</code>, the migration worked.
+        </p>
+      </div>
+
+      <h2 id="rollback">Rollback plan</h2>
+      <ol>
+        <li>Don't delete <code>simplewebauthn_credentials</code> yet</li>
+        <li>Keep <code>@simplewebauthn</code> in <code>package.json</code> for 30 days</li>
+        <li>If something goes wrong, restore DB and revert code</li>
+        <li>After 30 days of green metrics, remove old code</li>
+      </ol>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

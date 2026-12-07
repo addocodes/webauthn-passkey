@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Next.js (backend) — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Next.js App Router. Route handlers, edge runtime, Hono adapter." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="express.html">Backend</a>
+        <span class="sep">›</span>
+        Next.js
+      </p>
+
+      <h1>Next.js (backend)</h1>
+      <p class="lead">
+        Mount the WebAuthn routes as Next.js App Router route handlers. Use the
+        <code>HonoAdapter</code> with <code>hono/vercel</code> for the cleanest
+        integration — it works with both Node and Edge runtimes.
+      </p>
+
+      <div class="callout info">
+        <p class="callout-title">📦 What you need</p>
+        <p>
+          <code>next</code>, <code>hono</code>, and <code>webauthn-passkey</code>.
+        </p>
+      </div>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install hono webauthn-passkey</code></pre>
+
+      <h2 id="app-router">App Router setup</h2>
+      <p>
+        Create a catch-all route handler at
+        <code>app/api/webauthn/[...slug]/route.js</code>:
+      </p>
+
+      <pre data-lang="javascript"><code>import { Hono } from 'hono';
+import { handle } from 'hono/vercel';
+import {
+  WebAuthn,
+  HonoAdapter,
+} from 'webauthn-passkey';
+import { PrismaStorage } from '@/lib/PrismaStorage';
+
+// 1. Create the Hono app
+const app = new Hono();
+
+// 2. Configure WebAuthn
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+});
+
+// 3. Mount the WebAuthn routes
+new HonoAdapter(wa).mount(app, '/api/webauthn');
+
+// 4. Export as Next.js route handlers
+export const GET = handle(app);
+export const POST = handle(app);</code></pre>
+
+      <p>That's it. The routes are now live at:</p>
+      <ul>
+        <li><code>GET  /api/webauthn/register/options</code></li>
+        <li><code>POST /api/webauthn/register/verify</code></li>
+        <li><code>GET  /api/webauthn/login/options</code></li>
+        <li><code>POST /api/webauthn/login/verify</code></li>
+      </ul>
+
+      <h2 id="pages-router">Pages Router (legacy)</h2>
+      <p>
+        If you're still on the Pages Router, use the Node adapter directly:
+      </p>
+
+      <pre data-lang="javascript"><code>// pages/api/webauthn/[...slug].js
+import {
+  WebAuthn,
+  NodeAdapter,
+} from 'webauthn-passkey';
+import { PrismaStorage } from '@/lib/PrismaStorage';
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+});
+
+const handler = new NodeAdapter(wa, { basePath: '/api/webauthn' }).handler();
+
+export default async function apiRoute(req, res) {
+  await handler(req, res);
+}</code></pre>
+
+      <h2 id="edge-runtime">Edge runtime</h2>
+      <p>
+        To run on the Edge runtime (Vercel Edge, etc.), add:
+      </p>
+
+      <pre data-lang="javascript"><code>export const runtime = 'edge';</code></pre>
+
+      <p>
+        Note: your storage adapter must work in the Edge runtime. Prisma
+        doesn't work on Edge; use <code>@vercel/kv</code> or
+        <code>@vercel/postgres</code> instead.
+      </p>
+
+      <h2 id="env">Environment variables</h2>
+      <p>
+        Store your secrets in <code>.env.local</code>:
+      </p>
+
+      <pre data-lang="bash"><code>RP_NAME=Liora Addo
+RP_ID=example.com
+ORIGIN=https://example.com
+DATABASE_URL=postgresql://...
+SESSION_SECRET=your-32-byte-secret</code></pre>
+
+      <p>Access them in the route handler:</p>
+
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  rpName: process.env.RP_NAME,
+  rpId: process.env.RP_ID,
+  origin: process.env.ORIGIN,
+  storage: new PrismaStorage(),
+});</code></pre>
+
+      <h2 id="sessions">Session management</h2>
+      <p>
+        Use <code>iron-session</code> — it works with both Node and Edge
+        runtimes:
+      </p>
+
+      <pre data-lang="bash"><code>npm install iron-session</code></pre>
+
+      <pre data-lang="javascript"><code>// lib/session.js
+import { getIronSession } from 'iron-session';
+import { cookies } from 'next/headers';
+
+export const sessionOptions = {
+  password: process.env.SESSION_SECRET,
+  cookieName: 'webauthn-session',
+  cookieOptions: {
+    secure: process.env.NODE_ENV === 'production',
+    httpOnly: true,
+    sameSite: 'lax',
+  },
+};
+
+export async function getSession() {
+  return getIronSession(cookies(), sessionOptions);
+}</code></pre>
+
+      <p>In the route handler:</p>
+
+      <pre data-lang="javascript"><code>import { getSession } from '@/lib/session';
+
+const app = new Hono();
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+});
+
+const adapter = new HonoAdapter(wa);
+
+// Wrap loginVerify to create a session
+const originalLoginVerify = adapter.loginVerify.bind(adapter);
+adapter.loginVerify = async (c) => {
+  const result = await originalLoginVerify(c);
+  if (result?.verified) {
+    const session = await getSession();
+    session.username = result.username;
+    await session.save();
+  }
+  return result;
+};
+
+adapter.mount(app, '/api/webauthn');
+
+// Session helper routes
+app.get('/api/me', async (c) => {
+  const session = await getSession();
+  if (!session.username) return c.json({ error: 'Not logged in' }, 401);
+  return c.json({ username: session.username });
+});
+
+export const GET = handle(app);
+export const POST = handle(app);</code></pre>
+
+      <h2 id="frontend">Frontend integration</h2>
+      <p>
+        See the <a href="../frontend/nextjs.html">Next.js frontend page</a>
+        for the client-side setup.
+      </p>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="nuxt.html">Nuxt 3</a> — the Vue equivalent</li>
+        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — edge deployment</li>
+        <li><a href="../reference/storage.html">Storage backends</a></li>
+        <li><a href="../guides/deployment.html">Deployment guide</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

@@ -2,13 +2,7 @@
 
 > Class-based, framework-agnostic WebAuthn/Passkey library for Node.js backends and browser frontends. Zero runtime dependencies. CJS, ESM, UMD, and TypeScript.
 
-webauthn-passkey is a passkey authentication library for Node.js (>= 18) and any modern browser. It verifies WebAuthn Level 2/3 responses using only Node's built-in `crypto` module. The library exposes:
-
-- A backend orchestrator class (`WebAuthn`) for registration + login verification
-- A browser-side client class (`WebAuthnClient`) for any frontend framework
-- Five HTTP framework adapters: Express, Fastify, Koa, Hono, raw Node
-- A storage adapter abstract class (`StorageAdapter`) with an in-memory reference implementation
-- A static `Core` façade exposing low-level primitives (base64url, CBOR, COSE, AuthData, signature verification)
+webauthn-passkey is a passkey authentication library for Node.js (>= 18) and any modern browser. It verifies WebAuthn Level 2/3 responses using only Node's built-in `crypto` module.
 
 ## Package
 
@@ -24,7 +18,7 @@ webauthn-passkey is a passkey authentication library for Node.js (>= 18) and any
 - Browser: Chrome 108+, Safari 16+, Edge 108+, Firefox 119+
 - Secure context: HTTPS in production, `http://localhost` in development
 
-## Quick start (backend, Express)
+## Quick start (Express backend)
 
 ```js
 const express = require('express');
@@ -34,7 +28,7 @@ const app = express();
 app.use(express.json());
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
@@ -42,3 +36,20 @@ const wa = new WebAuthn({
 
 app.use('/api', new ExpressAdapter(wa).router(express));
 app.listen(3000);
+
+
+## Quick start (frontend, any framework)
+
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const auth = new WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) => `/api/register/options?username=${u}`,
+    registerVerify: () => '/api/register/verify',
+    loginOptions: (u) => `/api/login/options?username=${u}`,
+    loginVerify: () => '/api/login/verify',
+  },
+});
+
+await auth.register('liora', 'Liora Addo');
+await auth.login('liora');

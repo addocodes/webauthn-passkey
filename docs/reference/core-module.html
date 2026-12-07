@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Core Module — webauthn-passkey</title>
+  <meta name="description" content="Low-level primitives: cbor, cose, authData, base64url, verifySignature, verifyClientData." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="core-module.html">Reference</a><span class="sep">›</span>
+        Core Module
+      </p>
+
+      <h1>Core Module</h1>
+      <p class="lead">
+        The <code>Core</code> static façade exposes every low-level primitive
+        used by <code>WebAuthn</code>. Use it when building custom flows or
+        debugging.
+      </p>
+
+      <h2 id="import">Import</h2>
+      <pre data-lang="javascript"><code>const { Core } = require('webauthn-passkey');
+// or
+const { Core } = require('webauthn-passkey/core');</code></pre>
+
+      <h2 id="base64url">Core.base64url</h2>
+      <pre data-lang="javascript"><code>Core.base64url.encode(Buffer.from('hello'));
+// → 'aGVsbG8'
+
+Core.base64url.decode('aGVsbG8');
+// → &lt;Buffer 68 65 6c 6c 6f&gt;
+
+Core.base64url.encode(Buffer.from([0xfb, 0xff, 0xbf]));
+// → '-_-_'  (URL-safe)</code></pre>
+
+      <h2 id="cbor">Core.cbor</h2>
+      <pre data-lang="javascript"><code>Core.cbor.decode(Buffer.from([0xa1, 0x61, 0x61, 0x01]));
+// → { a: 1 }</code></pre>
+
+      <p><strong>Supported:</strong> ints, byte strings, text strings, arrays, maps, tags, booleans, null.</p>
+
+      <h2 id="cose">Core.cose</h2>
+      <p>Convert a decoded COSE key into a Node <code>KeyObject</code>.</p>
+
+      <pre data-lang="javascript"><code>const coseKey = Core.cbor.decode(coseBuffer);
+// { 1: 2, 3: -7, -1: 1, -2: &lt;x bytes&gt;, -3: &lt;y bytes&gt; }
+
+const publicKey = Core.cose.toPublicKey(coseKey);
+// → KeyObject (EC or RSA)
+
+const spki = publicKey.export({ format: 'der', type: 'spki' });
+// → Buffer — ready to store</code></pre>
+
+      <p><strong>Supported:</strong></p>
+      <ul>
+        <li>EC2 P-256 (kty=2, crv=1) → ES256</li>
+        <li>RSA (kty=3) → RS256</li>
+      </ul>
+
+      <h2 id="authdata">Core.AuthData</h2>
+      <p>Parses the authenticatorData buffer per WebAuthn spec §6.1.</p>
+
+      <pre data-lang="javascript"><code>const authData = new Core.AuthData(buffer);
+
+authData.rpIdHash;        // Buffer(32)
+authData.flags;           // number
+authData.signCount;       // number
+authData.aaguid;          // Buffer(16) | null
+authData.credentialId;    // Buffer | null
+authData.credentialPublicKey; // object | null
+
+authData.verifyRpId('example.com');  // boolean
+authData.userPresent;     // boolean
+authData.userVerified;    // boolean
+authData.hasAttestedData; // boolean</code></pre>
+
+      <h2 id="helpers">Helper methods</h2>
+
+      <h3>Core.randomChallenge()</h3>
+      <pre data-lang="javascript"><code>Core.randomChallenge();
+// → 'r7K2...' (43-char base64url, 32 bytes of entropy)</code></pre>
+
+      <h3>Core.sha256()</h3>
+      <pre data-lang="javascript"><code>Core.sha256(Buffer.from('hello'));
+// → &lt;Buffer 2c f2 4d ba ...&gt; (32 bytes)</code></pre>
+
+      <h3>Core.verifySignature()</h3>
+      <pre data-lang="javascript"><code>const ok = Core.verifySignature(
+  spkiDer,         // Buffer — stored public key
+  signatureDer,    // Buffer — from the browser
+  signedData       // Buffer — authData || sha256(clientDataJSON)
+);
+// → true | false</code></pre>
+
+      <p>Handles both ES256 (DER signature) and RS256 (PKCS#1 signature).</p>
+
+      <h3>Core.verifyClientData()</h3>
+      <pre data-lang="javascript"><code>const cd = Core.verifyClientData(clientDataJSONB64, {
+  challenge: 'expected-challenge',
+  type: 'webauthn.create',
+  origins: ['https://example.com', 'http://localhost:3000'],
+});
+// → { type, challenge, origin, ... }</code></pre>
+
+      <h3>Core.parseAttestation()</h3>
+      <pre data-lang="javascript"><code>const { attObj, authData } = Core.parseAttestation(attestationObjectB64);
+// attObj:    { fmt: 'none', attStmt: {}, authData: &lt;Buffer&gt; }
+// authData:  Core.AuthData instance</code></pre>
+
+      <h2 id="examples">Examples</h2>
+
+      <h3>Manually verify a registration</h3>
+      <pre data-lang="javascript"><code>const { Core, WebAuthnError } = require('webauthn-passkey');
+
+function manualVerifyRegistration({ storedChallenge, rpId, origins, response }) {
+  Core.verifyClientData(response.response.clientDataJSON, {
+    challenge: storedChallenge,
+    type: 'webauthn.create',
+    origins,
+  });
+
+  const { authData } = Core.parseAttestation(response.response.attestationObject);
+
+  if (!authData.verifyRpId(rpId)) {
+    throw WebAuthnError.rpIdMismatch();
+  }
+
+  const publicKey = Core.cose.toPublicKey(authData.credentialPublicKey);
+  const spki = publicKey.export({ format: 'der', type: 'spki' });
+
+  return {
+    credentialId: authData.credentialId,
+    publicKey: spki,
+    counter: authData.signCount,
+  };
+}</code></pre>
+
+      <h3>Inspect a response without verifying</h3>
+      <pre data-lang="javascript"><code>function inspectRegistrationResponse(response) {
+  const clientData = JSON.parse(
+    Core.base64url.decode(response.response.clientDataJSON).toString()
+  );
+  const { authData } = Core.parseAttestation(response.response.attestationObject);
+
+  return {
+    origin: clientData.origin,
+    type: clientData.type,
+    challenge: clientData.challenge,
+    rpIdHash: authData.rpIdHash.toString('hex'),
+    signCount: authData.signCount,
+    hasAttestedData: authData.hasAttestedData,
+    credentialIdLength: authData.credentialId?.length,
+    userVerified: authData.userVerified,
+    userPresent: authData.userPresent,
+  };
+}</code></pre>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Frontend API — webauthn-passkey</title>
+  <meta name="description" content="Complete reference for WebAuthnClient: constructor, methods, static helpers." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="frontend-api.html">Reference</a><span class="sep">›</span>
+        Frontend API
+      </p>
+
+      <h1>Frontend API</h1>
+      <p class="lead">
+        Complete reference for <code>WebAuthnClient</code> — the browser-side
+        class that handles the WebAuthn ceremonies.
+      </p>
+
+      <h2 id="import">Import</h2>
+      <pre data-lang="javascript"><code>// ESM (bundlers)
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+// UMD (&lt;script&gt; tag)
+const { WebAuthnClient } = window.WebAuthnPasskey;</code></pre>
+
+      <h2 id="constructor">Constructor</h2>
+      <pre data-lang="javascript"><code>const auth = new WebAuthnClient({
+  endpoints: {
+    registerOptions: (username, displayName) =&gt;
+      `/api/register/options?username=${encodeURIComponent(username)}`,
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (username) =&gt;
+      `/api/login/options?username=${encodeURIComponent(username)}`,
+    loginVerify: () =&gt; '/api/login/verify',
+  },
+  transport: undefined, // optional custom fetch wrapper
+});</code></pre>
+
+      <table>
+        <thead><tr><th>Option</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>endpoints</code></td><td>object</td><td>✅</td><td>Four URL builder functions</td></tr>
+          <tr><td><code>transport</code></td><td>Function</td><td>optional</td><td>Custom fetch wrapper: <code>(url, init) =&gt; Promise&lt;any&gt;</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>Endpoints object</h3>
+      <table>
+        <thead><tr><th>Key</th><th>Signature</th><th>Returns</th></tr></thead>
+        <tbody>
+          <tr><td><code>registerOptions</code></td><td><code>(username, displayName?) =&gt; string</code></td><td>URL to GET</td></tr>
+          <tr><td><code>registerVerify</code></td><td><code>() =&gt; string</code></td><td>URL to POST</td></tr>
+          <tr><td><code>loginOptions</code></td><td><code>(username) =&gt; string</code></td><td>URL to GET</td></tr>
+          <tr><td><code>loginVerify</code></td><td><code>() =&gt; string</code></td><td>URL to POST</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="register">register()</h2>
+      <pre data-lang="javascript"><code>const result = await auth.register('liora', 'Liora Addo');
+// → { verified: true, username: 'liora' }</code></pre>
+
+      <p><strong>Flow:</strong></p>
+      <ol>
+        <li>GET <code>endpoints.registerOptions(username, displayName)</code></li>
+        <li>Decode base64url → ArrayBuffer via <code>prepareRegistration()</code></li>
+        <li>Call <code>navigator.credentials.create()</code></li>
+        <li>Serialize response via <code>serializeRegistration()</code></li>
+        <li>POST to <code>endpoints.registerVerify()</code></li>
+      </ol>
+
+      <p><strong>Throws</strong> on any step. Common errors:</p>
+      <table>
+        <thead><tr><th>Error name</th><th>Cause</th></tr></thead>
+        <tbody>
+          <tr><td><code>NotAllowedError</code></td><td>User cancelled biometric prompt</td></tr>
+          <tr><td><code>InvalidStateError</code></td><td>Authenticator already registered for this user</td></tr>
+          <tr><td><code>NotSupportedError</code></td><td>Algorithm not supported</td></tr>
+          <tr><td><code>SecurityError</code></td><td>Not on HTTPS/localhost, or rpId mismatch</td></tr>
+          <tr><td><code>Error</code></td><td>Server returned non-200 (message contains server error)</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="login">login()</h2>
+      <pre data-lang="javascript"><code>const result = await auth.login('liora');
+// → { verified: true, username: 'liora' }</code></pre>
+
+      <p><strong>Flow:</strong></p>
+      <ol>
+        <li>GET <code>endpoints.loginOptions(username)</code></li>
+        <li>Decode base64url → ArrayBuffer via <code>prepareLogin()</code></li>
+        <li>Call <code>navigator.credentials.get()</code></li>
+        <li>Serialize response via <code>serializeLogin()</code></li>
+        <li>POST to <code>endpoints.loginVerify()</code></li>
+      </ol>
+
+      <h2 id="static-helpers">Static helpers</h2>
+
+      <h3>prepareRegistration(pk)</h3>
+      <p>
+        Converts base64url fields to ArrayBuffers so the browser can use them.
+      </p>
+      <pre data-lang="javascript"><code>const prepared = WebAuthnClient.prepareRegistration({
+  challenge: 'aGVsbG8',
+  user: { id: 'AAEC', name: 'liora', displayName: 'Liora Addo' },
+  excludeCredentials: [{ id: 'AAAA' }],
+});
+// prepared.challenge is now ArrayBuffer
+// prepared.user.id is now ArrayBuffer
+// prepared.excludeCredentials[0].id is now ArrayBuffer</code></pre>
+
+      <h3>prepareLogin(pk)</h3>
+      <p>Same, but for login options (challenge + allowCredentials).</p>
+
+      <h3>serializeRegistration(cred)</h3>
+      <p>
+        Converts a <code>PublicKeyCredential</code> from
+        <code>create()</code> into a JSON-safe object.
+      </p>
+      <pre data-lang="javascript"><code>const serialized = WebAuthnClient.serializeRegistration(credential);
+// {
+//   id: 'base64url',
+//   rawId: 'base64url',
+//   type: 'public-key',
+//   response: {
+//     clientDataJSON: 'base64url',
+//     attestationObject: 'base64url',
+//   },
+//   clientExtensionResults: {},
+// }</code></pre>
+
+      <h3>serializeLogin(cred)</h3>
+      <p>Same for login (includes authenticatorData, signature, userHandle).</p>
+
+      <h2 id="custom-transport">Custom transport</h2>
+      <p>
+        Override how the client talks to your server — useful for CSRF tokens,
+        cookies, or custom headers:
+      </p>
+
+      <pre data-lang="javascript"><code>const auth = new WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
+    loginVerify: () =&gt; '/api/login/verify',
+  },
+  transport: async (url, init) =&gt; {
+    const res = await fetch(url, {
+      ...init,
+      credentials: 'include',
+      headers: {
+        ...init?.headers,
+        'X-CSRF-Token': getCsrfToken(),
+      },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  },
+});</code></pre>
+
+      <h2 id="error-handling">Error handling</h2>
+      <pre data-lang="javascript"><code>try {
+  await auth.login('liora');
+} catch (e) {
+  if (e.name === 'NotAllowedError') {
+    show('Cancelled');
+  } else if (e.message.includes('User not found')) {
+    show('No passkey registered');
+  } else if (e.message.includes('Counter regression')) {
+    show('Security warning — contact support');
+  } else {
+    show('Login failed: ' + e.message);
+  }
+}</code></pre>
+
+      <h2 id="detection">Browser feature detection</h2>
+      <pre data-lang="javascript"><code>if (!window.PublicKeyCredential) {
+  show('Your browser does not support passkeys');
+  return;
+}
+
+// Check if a platform authenticator is available
+const hasBiometrics = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+if (!hasBiometrics) {
+  show('No biometrics — use a security key or password');
+}</code></pre>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

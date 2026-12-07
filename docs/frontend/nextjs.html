@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Next.js (frontend) — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Next.js App Router client components. Client components, hooks, route handlers." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="vanilla.html">Frontend</a>
+        <span class="sep">›</span>
+        Next.js
+      </p>
+
+      <h1>Next.js (frontend)</h1>
+      <p class="lead">
+        For Next.js App Router, mark auth components with
+        <code>'use client'</code>. The backend uses the
+        <code>HonoAdapter</code> in a route handler — see the
+        <a href="../backend/nextjs.html">Next.js backend page</a>.
+      </p>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install webauthn-passkey
+# or if starting fresh
+npx create-next-app@latest my-app</code></pre>
+
+      <h2 id="client-component">Client component</h2>
+
+      <pre data-lang="javascript"><code>// app/components/LoginButton.jsx
+'use client';
+
+import { useState } from 'react';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+export default function LoginButton() {
+  const [username, setUsername] = useState('liora');
+  const [status, setStatus] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const [client] = useState(
+    () =&gt; new WebAuthnClient({
+      endpoints: {
+        registerOptions: (u) =&gt;
+          `/api/webauthn/register/options?username=${encodeURIComponent(u)}`,
+        registerVerify: () =&gt; '/api/webauthn/register/verify',
+        loginOptions: (u) =&gt;
+          `/api/webauthn/login/options?username=${encodeURIComponent(u)}`,
+        loginVerify: () =&gt; '/api/webauthn/login/verify',
+      },
+    })
+  );
+
+  async function handleRegister() {
+    setLoading(true);
+    setStatus('Waiting for biometric prompt…');
+    try {
+      await client.register(username, 'Liora Addo');
+      setStatus(`✅ Passkey created for "${username}".`);
+    } catch (e) {
+      setStatus(
+        e.name === 'NotAllowedError'
+          ? 'Registration cancelled.'
+          : `❌ ${e.message}`
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleLogin() {
+    setLoading(true);
+    setStatus('Waiting for biometric prompt…');
+    try {
+      await client.login(username);
+      setStatus('✅ Welcome back, Liora Addo!');
+    } catch (e) {
+      setStatus(
+        e.name === 'NotAllowedError'
+          ? 'Login cancelled.'
+          : `❌ ${e.message}`
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    &lt;div className="login-card"&gt;
+      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+
+      &lt;input
+        type="text"
+        value={username}
+        onChange={(e) =&gt; setUsername(e.target.value)}
+        placeholder="liora"
+        autoComplete="username webauthn"
+        disabled={loading}
+      /&gt;
+
+      &lt;button onClick={handleRegister} disabled={loading}&gt;
+        {loading ? 'Waiting…' : 'Create Passkey'}
+      &lt;/button&gt;
+
+      &lt;button onClick={handleLogin} disabled={loading}&gt;
+        {loading ? 'Waiting…' : 'Sign In'}
+      &lt;/button&gt;
+
+      {status &amp;&amp; &lt;p className="status"&gt;{status}&lt;/p&gt;}
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+      <h2 id="page">Using the component</h2>
+
+      <pre data-lang="javascript"><code>// app/login/page.jsx
+import LoginButton from '../components/LoginButton';
+
+export default function LoginPage() {
+  return (
+    &lt;main&gt;
+      &lt;LoginButton /&gt;
+    &lt;/main&gt;
+  );
+}</code></pre>
+
+      <h2 id="api-route">API route (Hono adapter)</h2>
+
+      <pre data-lang="javascript"><code>// app/api/webauthn/[...slug]/route.js
+import { Hono } from 'hono';
+import { handle } from 'hono/vercel';
+import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
+import { PrismaStorage } from '@/lib/PrismaStorage';
+
+const app = new Hono();
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new PrismaStorage(),
+});
+
+new HonoAdapter(wa).mount(app, '/api/webauthn');
+
+export const GET = handle(app);
+export const POST = handle(app);</code></pre>
+
+      <h2 id="edge">Edge runtime</h2>
+      <p>
+        To run on the Edge, add:
+      </p>
+
+      <pre data-lang="javascript"><code>export const runtime = 'edge';</code></pre>
+
+      <p>
+        Then use a compatible storage adapter
+        (<code>@vercel/kv</code> or <code>@vercel/postgres</code>) — see
+        <a href="../reference/storage.html">Storage</a>.
+      </p>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="../backend/nextjs.html">Next.js backend page</a></li>
+        <li><a href="nuxt.html">Nuxt 3</a> — Vue equivalent</li>
+        <li><a href="astro.html">Astro</a> — islands architecture</li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

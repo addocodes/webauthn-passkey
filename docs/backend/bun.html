@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bun — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Bun. All-in-one runtime, drop-in Node compatibility, built-in SQLite." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="express.html">Backend</a>
+        <span class="sep">›</span>
+        Bun
+      </p>
+
+      <h1>Bun</h1>
+      <p class="lead">
+        Bun runs <code>webauthn-passkey</code> with zero configuration. It's
+        a drop-in replacement for Node, with 3x faster startup and built-in
+        SQLite — perfect for a lightweight passkey auth server.
+      </p>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>bun add webauthn-passkey hono</code></pre>
+
+      <h2 id="basic">Basic setup with Hono</h2>
+
+      <pre data-lang="javascript"><code>// server.js
+import { Hono } from 'hono';
+import {
+  WebAuthn,
+  MemoryStorage,
+  HonoAdapter,
+} from 'webauthn-passkey';
+
+const app = new Hono();
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+
+export default {
+  port: 3000,
+  fetch: app.fetch,
+};</code></pre>
+
+      <p>Run it:</p>
+      <pre data-lang="bash"><code>bun run server.js</code></pre>
+
+      <h2 id="bun-sqlite">Bun SQLite storage</h2>
+      <p>
+        Bun's built-in SQLite is perfect for a lightweight passkey backend:
+      </p>
+
+      <pre data-lang="javascript"><code>// BunSQLiteStorage.js
+import { StorageAdapter } from 'webauthn-passkey';
+import { Database } from 'bun:sqlite';
+
+export class BunSQLiteStorage extends StorageAdapter {
+  constructor(dbPath = 'passkey.db') {
+    super();
+    this.db = new Database(dbPath, { create: true });
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS users (
+        id BLOB PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        created_at INTEGER DEFAULT (unixepoch())
+      );
+
+      CREATE TABLE IF NOT EXISTS credentials (
+        id BLOB PRIMARY KEY,
+        user_id BLOB NOT NULL,
+        public_key BLOB NOT NULL,
+        counter INTEGER DEFAULT 0,
+        created_at INTEGER DEFAULT (unixepoch()),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+
+      CREATE TABLE IF NOT EXISTS challenges (
+        key TEXT PRIMARY KEY,
+        challenge TEXT NOT NULL,
+        username TEXT NOT NULL,
+        type TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_challenges_expires
+        ON challenges(expires_at);
+    `);
+  }
+
+  async getUserByUsername(username) {
+    const user = this.db
+      .prepare('SELECT * FROM users WHERE username = ?')
+      .get(username);
+    if (!user) return null;
+
+    const creds = this.db
+      .prepare('SELECT * FROM credentials WHERE user_id = ?')
+      .all(user.id);
+
+    return {
+      id: user.id,
+      username: user.username,
+      credentials: creds.map((c) => ({
+        id: c.id,
+        publicKey: c.public_key,
+        counter: c.counter,
+      })),
+    };
+  }
+
+  async saveUser({ id, username }) {
+    this.db
+      .prepare('INSERT INTO users (id, username) VALUES (?, ?)')
+      .run(id, username);
+    return { id, username, credentials: [] };
+  }
+
+  async saveCredential({ username, credentialId, publicKey, counter }) {
+    const user = this.db
+      .prepare('SELECT id FROM users WHERE username = ?')
+      .get(username);
+    this.db
+      .prepare('INSERT INTO credentials (id, user_id, public_key, counter) VALUES (?, ?, ?, ?)')
+      .run(credentialId, user.id, publicKey, counter);
+  }
+
+  async updateCredentialCounter(username, credentialId, counter) {
+    this.db
+      .prepare('UPDATE credentials SET counter = ? WHERE id = ?')
+      .run(counter, credentialId);
+  }
+
+  async saveChallenge(key, data) {
+    this.db
+      .prepare('INSERT OR REPLACE INTO challenges (key, challenge, username, type, expires_at) VALUES (?, ?, ?, ?, ?)')
+      .run(key, data.challenge, data.username, data.type, data.expiresAt);
+  }
+
+  async consumeChallenge(key) {
+    const row = this.db
+      .prepare('SELECT * FROM challenges WHERE key = ?')
+      .get(key);
+    if (!row) return null;
+    this.db
+      .prepare('DELETE FROM challenges WHERE key = ?')
+      .run(key);
+    if (row.expires_at < Date.now()) return null;
+    return {
+      challenge: row.challenge,
+      username: row.username,
+      type: row.type,
+      expiresAt: row.expires_at,
+    };
+  }
+}</code></pre>
+
+      <h2 id="use-sqlite">Using the SQLite adapter</h2>
+
+      <pre data-lang="javascript"><code>import { Hono } from 'hono';
+import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
+import { BunSQLiteStorage } from './BunSQLiteStorage.js';
+
+const app = new Hono();
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new BunSQLiteStorage('passkey.db'),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+
+export default {
+  port: 3000,
+  fetch: app.fetch,
+};</code></pre>
+
+      <p>
+        That's a complete production-ready passkey backend — no Postgres, no
+        Redis, no external services. Just Bun and a SQLite file.
+      </p>
+
+      <h2 id="sessions">Sessions</h2>
+      <p>
+        Bun has built-in cookie helpers via Hono's <code>cookie</code> module:
+      </p>
+
+      <pre data-lang="javascript"><code>import { setCookie, getCookie } from 'hono/cookie';
+
+const adapter = new HonoAdapter(wa);
+
+// Wrap loginVerify to set a cookie
+const originalLoginVerify = adapter.loginVerify.bind(adapter);
+adapter.loginVerify = async (c) => {
+  const result = await originalLoginVerify(c);
+  if (result?.verified) {
+    setCookie(c, 'session', result.username, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Lax',
+      maxAge: 24 * 60 * 60,
+    });
+  }
+  return result;
+};
+
+adapter.mount(app, '/api');
+
+// Session helper routes
+app.get('/api/me', (c) => {
+  const username = getCookie(c, 'session');
+  if (!username) return c.json({ error: 'Not logged in' }, 401);
+  return c.json({ username });
+});</code></pre>
+
+      <h2 id="production">Production notes</h2>
+      <ul>
+        <li>
+          <strong>SQLite backups:</strong> Bun's SQLite supports
+          <code>.backup()</code> — call it from a scheduled task
+        </li>
+        <li>
+          <strong>Multiple instances:</strong> SQLite is single-writer. For
+          horizontal scaling, use Postgres or Redis
+        </li>
+        <li>
+          <strong>Compile to binary:</strong> <code>bun build --compile</code>
+          produces a single executable with Bun's runtime embedded
+        </li>
+      </ul>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="deno.html">Deno</a> — the other modern runtime</li>
+        <li><a href="hono.html">Hono</a> — cross-runtime framework</li>
+        <li><a href="node-http.html">Raw Node</a> — for traditional servers</li>
+        <li><a href="../reference/storage.html">Storage backends</a></li>
+        <li><a href="../guides/deployment.html">Deployment guide</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

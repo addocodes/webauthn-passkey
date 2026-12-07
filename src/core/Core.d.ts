@@ -11,7 +11,11 @@ export class Core {
 
   static randomChallenge(): string;
   static sha256(data: Buffer | Uint8Array): Buffer;
-  static verifySignature(publicKeyDer: Buffer, signature: Buffer, signedData: Buffer): boolean;
+  static verifySignature(
+    publicKeyDer: Buffer,
+    signature: Buffer,
+    signedData: Buffer
+  ): boolean;
   static verifyClientData(
     clientDataJsonB64: string,
     opts: { challenge: string; type: string; origins: string | string[] }

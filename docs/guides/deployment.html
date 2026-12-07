@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deployment — webauthn-passkey</title>
+  <meta name="description" content="Deploy webauthn-passkey to Vercel, Cloudflare, AWS, Docker, Railway, and more." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="deployment.html">Guides</a><span class="sep">›</span>
+        Deployment
+      </p>
+
+      <h1>Deployment</h1>
+      <p class="lead">
+        How to ship passkey authentication to production — from a single VPS
+        to serverless edge.
+      </p>
+
+      <h2 id="checklist">Pre-deployment checklist</h2>
+      <ul>
+        <li>✅ HTTPS with valid certificate</li>
+        <li>✅ Persistent storage (not <code>MemoryStorage</code>)</li>
+        <li>✅ <code>origin</code> set to production URL(s)</li>
+        <li>✅ Rate limiting on all auth endpoints</li>
+        <li>✅ CORS configured if frontend on different subdomain</li>
+        <li>✅ HSTS and secure cookies</li>
+        <li>✅ Structured logging for auth events</li>
+      </ul>
+
+      <h2 id="vercel">Vercel</h2>
+      <p>
+        Deploy as a Next.js app or a Node serverless function.
+      </p>
+
+      <h3>Next.js on Vercel</h3>
+      <pre data-lang="javascript"><code>// app/api/webauthn/[...slug]/route.js
+import { Hono } from 'hono';
+import { handle } from 'hono/vercel';
+import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
+
+const app = new Hono();
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: process.env.RP_ID,
+  origin: process.env.ORIGIN,
+  storage: new RedisStorage(/* ... */),
+});
+
+new HonoAdapter(wa).mount(app, '/api/webauthn');
+
+export const GET = handle(app);
+export const POST = handle(app);</code></pre>
+
+      <p>
+        Set environment variables in Vercel dashboard: <code>RP_ID</code>,
+        <code>ORIGIN</code>, <code>REDIS_URL</code>.
+      </p>
+
+      <h2 id="cloudflare">Cloudflare Workers</h2>
+      <p>
+        See the <a href="../backend/cloudflare-workers.html">Cloudflare Workers page</a>
+        for complete setup with D1 storage.
+      </p>
+
+      <pre data-lang="bash"><code>wrangler deploy</code></pre>
+
+      <h2 id="aws">AWS</h2>
+      <p>
+        See the <a href="../backend/aws-lambda.html">AWS Lambda page</a> for
+        complete setup with DynamoDB.
+      </p>
+
+      <h2 id="docker">Docker</h2>
+
+      <pre data-lang="javascript"><code># Dockerfile
+FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+EXPOSE 3000
+CMD ["node", "server.js"]</code></pre>
+
+      <pre data-lang="bash"><code>docker build -t passkey-auth .
+docker run -p 3000:3000 \
+  -e RP_ID=example.com \
+  -e ORIGIN=https://example.com \
+  -e DATABASE_URL=postgres://... \
+  passkey-auth</code></pre>
+
+      <h2 id="railway">Railway / Render / Fly.io</h2>
+      <p>
+        These platforms work with any Node framework. Push to a Git repo,
+        set environment variables, done.
+      </p>
+
+      <h3>Railway</h3>
+      <pre data-lang="bash"><code># 1. Create new project → Deploy from GitHub
+# 2. Add Postgres plugin
+# 3. Set env vars: RP_ID, ORIGIN, DATABASE_URL
+# 4. Deploy</code></pre>
+
+      <h3>Fly.io</h3>
+      <pre data-lang="bash"><code>fly launch
+fly secrets set RP_ID=example.com ORIGIN=https://example.com
+fly deploy</code></pre>
+
+      <h2 id="vps">Traditional VPS (DigitalOcean, Linode, Hetzner)</h2>
+
+      <pre data-lang="bash"><code># On your VPS
+sudo apt update
+sudo apt install nginx certbot python3-certbot-nginx
+
+# Clone your app
+git clone https://github.com/addocodes/passkey-auth
+cd passkey-auth
+npm ci --omit=dev
+
+# Get SSL cert
+sudo certbot --nginx -d example.com
+
+# Run with PM2
+npm install -g pm2
+pm2 start server.js --name passkey
+pm2 save
+pm2 startup</code></pre>
+
+      <h3>Nginx config</h3>
+      <pre data-lang="javascript"><code>server {
+  listen 443 ssl http2;
+  server_name example.com;
+
+  ssl_certificate /etc/letsencrypt/live/example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains";
+
+  location / {
+    proxy_pass http://localhost:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}</code></pre>
+
+      <h2 id="env">Environment variables</h2>
+      <table>
+        <thead><tr><th>Variable</th><th>Example</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>RP_NAME</code></td><td>Liora Addo</td><td>Shown in browser prompt</td></tr>
+          <tr><td><code>RP_ID</code></td><td>example.com</td><td>Registrable domain</td></tr>
+          <tr><td><code>ORIGIN</code></td><td>https://example.com</td><td>Exact origin</td></tr>
+          <tr><td><code>DATABASE_URL</code></td><td>postgres://...</td><td>Storage backend</td></tr>
+          <tr><td><code>SESSION_SECRET</code></td><td>...</td><td>Session signing key</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="monitoring">Monitoring</h2>
+      <p>Log these events for security monitoring:</p>
+      <ul>
+        <li>Every failed auth attempt (with error code)</li>
+        <li>Every <code>COUNTER_REGRESSION</code></li>
+        <li>Origin/rpId mismatches (config issues)</li>
+        <li>Rate-limit triggers (potential attacks)</li>
+      </ul>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

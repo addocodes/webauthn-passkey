@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolidJS — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with SolidJS. Fine-grained reactivity with createSignal." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="vanilla.html">Frontend</a>
+        <span class="sep">›</span>
+        SolidJS
+      </p>
+
+      <h1>SolidJS</h1>
+      <p class="lead">
+        SolidJS uses fine-grained reactivity — components render once, and
+        only signals cause updates. That pairs perfectly with
+        <code>WebAuthnClient</code>, which is just a class instance.
+      </p>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install webauthn-passkey
+# or if starting fresh
+npx degit solidjs/templates/js my-app</code></pre>
+
+      <h2 id="hook">The <code>usePasskey</code> hook</h2>
+
+      <pre data-lang="javascript"><code>// src/hooks/usePasskey.js
+import { createSignal } from 'solid-js';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const client = new WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) =&gt;
+      `/api/register/options?username=${encodeURIComponent(u)}`,
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt;
+      `/api/login/options?username=${encodeURIComponent(u)}`,
+    loginVerify: () =&gt; '/api/login/verify',
+  },
+});
+
+export function usePasskey() {
+  const [loading, setLoading] = createSignal(false);
+  const [error, setError] = createSignal(null);
+
+  async function register(username, displayName = 'Liora Addo') {
+    setLoading(true);
+    setError(null);
+    try {
+      return await client.register(username, displayName);
+    } catch (e) {
+      setError(e.message);
+      throw e;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function login(username) {
+    setLoading(true);
+    setError(null);
+    try {
+      return await client.login(username);
+    } catch (e) {
+      setError(e.message);
+      throw e;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return { register, login, loading, error };
+}</code></pre>
+
+      <h2 id="component">Login component</h2>
+
+      <pre data-lang="javascript"><code>// src/components/Login.jsx
+import { createSignal } from 'solid-js';
+import { usePasskey } from '../hooks/usePasskey';
+
+export function Login() {
+  const [username, setUsername] = createSignal('liora');
+  const [status, setStatus] = createSignal('');
+  const { register, login, loading } = usePasskey();
+
+  async function handleRegister() {
+    setStatus('Waiting for biometric prompt…');
+    try {
+      await register(username(), 'Liora Addo');
+      setStatus(`✅ Passkey created for "${username()}".`);
+    } catch (e) {
+      setStatus(
+        e.name === 'NotAllowedError'
+          ? 'Registration cancelled.'
+          : `❌ ${e.message}`
+      );
+    }
+  }
+
+  async function handleLogin() {
+    setStatus('Waiting for biometric prompt…');
+    try {
+      await login(username());
+      setStatus('✅ Welcome back, Liora Addo!');
+    } catch (e) {
+      setStatus(
+        e.name === 'NotAllowedError'
+          ? 'Login cancelled.'
+          : `❌ ${e.message}`
+      );
+    }
+  }
+
+  return (
+    &lt;div class="login-card"&gt;
+      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+
+      &lt;input
+        type="text"
+        value={username()}
+        onInput={(e) =&gt; setUsername(e.currentTarget.value)}
+        placeholder="liora"
+        autocomplete="username webauthn"
+        disabled={loading()}
+      /&gt;
+
+      &lt;button onClick={handleRegister} disabled={loading()}&gt;
+        {loading() ? 'Waiting…' : 'Create Passkey'}
+      &lt;/button&gt;
+
+      &lt;button onClick={handleLogin} disabled={loading()}&gt;
+        {loading() ? 'Waiting…' : 'Sign In'}
+      &lt;/button&gt;
+
+      {status() &amp;&amp; &lt;p class="status"&gt;{status()}&lt;/p&gt;}
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="react.html">React</a> — hooks pattern</li>
+        <li><a href="preact.html">Preact</a> — smaller React alternative</li>
+        <li><a href="qwik.html">Qwik</a> — resumable framework</li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Koa — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Koa. Router integration, middleware, error handling, sessions." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="express.html">Backend</a>
+        <span class="sep">›</span>
+        Koa
+      </p>
+
+      <h1>Koa</h1>
+      <p class="lead">
+        <code>KoaAdapter</code> mounts the four WebAuthn routes on a Koa
+        Router. The adapter plays nicely with Koa's async-first middleware
+        model, so you can layer on rate limiting, logging, and error handling
+        exactly like any other Koa route.
+      </p>
+
+      <div class="callout info">
+        <p class="callout-title">📦 What you need</p>
+        <p>
+          <code>koa</code>, <code>@koa/router</code>,
+          <code>koa-bodyparser</code>, and <code>webauthn-passkey</code>.
+        </p>
+      </div>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install koa @koa/router koa-bodyparser webauthn-passkey</code></pre>
+
+      <h2 id="basic">Basic setup</h2>
+
+      <pre data-lang="javascript"><code>const Koa = require('koa');
+const Router = require('@koa/router');
+const bodyParser = require('koa-bodyparser');
+const {
+  WebAuthn,
+  MemoryStorage,
+  KoaAdapter,
+} = require('webauthn-passkey');
+
+const app = new Koa();
+app.use(bodyParser());
+
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+// Mount the WebAuthn routes on a Koa router
+const router = new Router();
+new KoaAdapter(wa).mount(router, '/api');
+
+app.use(router.routes());
+app.use(router.allowedMethods());
+
+app.listen(3000, () => {
+  console.log('→ http://localhost:3000');
+});</code></pre>
+
+      <h2 id="custom-prefix">Custom prefix</h2>
+
+      <pre data-lang="javascript"><code>new KoaAdapter(wa).mount(router, '/auth/webauthn');</code></pre>
+
+      <h2 id="middleware">Middleware</h2>
+      <p>
+        Koa's middleware model means you apply middleware to the router just
+        like any other route:
+      </p>
+
+      <pre data-lang="javascript"><code>const ratelimit = require('koa-ratelimit');
+const MemoryStore = require('koa-ratelimit/lib/redis');
+
+app.use(ratelimit({
+  driver: 'memory',
+  db: new Map(),
+  duration: 60 * 1000,
+  max: 20,
+  errorMessage: 'Too many auth attempts, try again in a minute.',
+}));</code></pre>
+
+      <h2 id="error-handling">Error handling</h2>
+      <p>
+        Koa's error middleware catches all thrown errors. Format
+        <code>WebAuthnError</code> specifically:
+      </p>
+
+      <pre data-lang="javascript"><code>const { WebAuthnError } = require('webauthn-passkey');
+
+app.use(async (ctx, next) => {
+  try {
+    await next();
+  } catch (err) {
+    if (err instanceof WebAuthnError) {
+      ctx.status = err.statusCode;
+      ctx.body = { error: err.message, code: err.code };
+      return;
+    }
+    // Fall through to default handler
+    throw err;
+  }
+});</code></pre>
+
+      <p>
+        Or use <code>koa-json-error</code> for structured errors:
+      </p>
+
+      <pre data-lang="javascript"><code>const jsonError = require('koa-json-error');
+
+app.use(jsonError((err) => ({
+  code: err.code || 'INTERNAL',
+  status: err.statusCode || err.status || 500,
+  message: err.message,
+})));</code></pre>
+
+      <h2 id="sessions">Session management</h2>
+
+      <pre data-lang="javascript"><code>const session = require('koa-session');
+
+app.keys = [process.env.SESSION_SECRET];
+app.use(session({
+  key: 'webauthn.sess',
+  maxAge: 24 * 60 * 60 * 1000,
+  httpOnly: true,
+  signed: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax',
+}, app));
+
+// Wrap the loginVerify handler to set the session
+const adapter = new KoaAdapter(wa);
+const originalLoginVerify = adapter.loginVerify.bind(adapter);
+adapter.loginVerify = async (ctx) => {
+  await originalLoginVerify(ctx);
+  if (ctx.body?.verified) {
+    ctx.session.user = { username: ctx.body.username };
+  }
+};
+
+const router = new Router();
+adapter.mount(router, '/api');
+
+// Session helper routes
+router.get('/api/me', (ctx) => {
+  if (!ctx.session.user) {
+    ctx.status = 401;
+    ctx.body = { error: 'Not logged in' };
+    return;
+  }
+  ctx.body = ctx.session.user;
+});
+
+router.post('/api/logout', (ctx) => {
+  ctx.session = null;
+  ctx.body = { ok: true };
+});
+
+app.use(router.routes()).use(router.allowedMethods());</code></pre>
+
+      <h2 id="production">Production configuration</h2>
+
+      <pre data-lang="javascript"><code>const Koa = require('koa');
+const Router = require('@koa/router');
+const bodyParser = require('koa-bodyparser');
+const helmet = require('koa-helmet');
+const cors = require('@koa/cors');
+const ratelimit = require('koa-ratelimit');
+const {
+  WebAuthn, KoaAdapter, WebAuthnError,
+} = require('webauthn-passkey');
+const { PrismaStorage } = require('./storage/PrismaStorage');
+
+const app = new Koa();
+
+// 1. Security headers
+app.use(helmet());
+
+// 2. CORS
+app.use(cors({
+  origin: 'https://app.example.com',
+  credentials: true,
+}));
+
+// 3. Body parser
+app.use(bodyParser({ jsonLimit: '10kb' }));
+
+// 4. Rate limiting
+app.use(ratelimit({
+  driver: 'memory',
+  db: new Map(),
+  duration: 60 * 1000,
+  max: 20,
+}));
+
+// 5. Error handling
+app.use(async (ctx, next) => {
+  try {
+    await next();
+  } catch (err) {
+    if (err instanceof WebAuthnError) {
+      ctx.status = err.statusCode;
+      ctx.body = { error: err.message, code: err.code };
+      return;
+    }
+    console.error(err);
+    ctx.status = 500;
+    ctx.body = { error: 'Internal error' };
+  }
+});
+
+// 6. WebAuthn core
+const wa = new WebAuthn({
+  rpName: 'My App',
+  rpId: 'example.com',
+  origin: ['https://example.com', 'https://app.example.com'],
+  storage: new PrismaStorage(),
+  challengeTimeout: 60000,
+});
+
+// 7. Routes
+const router = new Router();
+new KoaAdapter(wa).mount(router, '/api');
+app.use(router.routes()).use(router.allowedMethods());
+
+app.listen(process.env.PORT || 3000);</code></pre>
+
+      <h2 id="frontend">Frontend integration</h2>
+
+      <pre data-lang="javascript"><code>const serve = require('koa-static');
+const path = require('path');
+
+// Vanilla frontend
+app.use(serve(path.join(__dirname, 'node_modules/webauthn-passkey/dist')));
+app.use(serve(path.join(__dirname, 'public')));
+
+// OR — bundler frontend
+app.use(serve(path.join(__dirname, 'dist')));</code></pre>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="hono.html">Hono</a> — edge-first alternative</li>
+        <li><a href="node-http.html">Raw Node</a> — no framework</li>
+        <li><a href="../reference/storage.html">Storage backends</a></li>
+        <li><a href="../guides/security.html">Security guide</a></li>
+        <li><a href="../guides/deployment.html">Deployment guide</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

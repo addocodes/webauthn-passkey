@@ -47,7 +47,14 @@ class WebAuthn {
           name: username,
           displayName: displayName || username,
         },
-        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+        // Include both Chrome defaults — required for Windows Hello and
+        // broad authenticator compatibility.
+        //   ES256 (-7)   — ECDSA P-256 + SHA-256
+        //   RS256 (-257) — RSASSA-PKCS1-v1_5 + SHA-256
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
+        ],
         timeout: this.challenges.timeout,
         attestation: 'none',
         excludeCredentials,

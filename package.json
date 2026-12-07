@@ -1,6 +1,6 @@
 {
   "name": "webauthn-passkey",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Class-based, framework-agnostic WebAuthn/Passkey library for any Node backend and any frontend (CJS, ESM, UMD, TypeScript)",
   "type": "commonjs",
   "main": "src/index.js",
@@ -110,10 +110,9 @@
     "url": "git+https://github.com/addocodes/webauthn-passkey.git"
   },
   "bugs": {
-    "url": "https://github.com/addocodes/webauthn-passkey/issues",
-    "email": "bugs@example.com"
+    "url": "https://github.com/addocodes/webauthn-passkey/issues"
   },
-  "homepage": "https://github.com/addocodes/webauthn-passkey#readme",
+  "homepage": "https://addocodes.github.io/webauthn-passkey",
   "funding": {
     "type": "github",
     "url": "https://github.com/sponsors/addocodes"

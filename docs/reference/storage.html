@@ -1,63 +1,31 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Storage — webauthn-passkey</title>
-  <link rel="stylesheet" href="assets/style.css">
-  <link rel="sitemap" type="application/xml" href="/sitemap.xml">
+  <meta name="description" content="Implement StorageAdapter for Postgres, Redis, MongoDB, Cloudflare D1, SQLite, or any database." />
+  <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
-  <header class="header">
-    <button class="menu-toggle" type="button">☰</button>
-    <a href="index.html" class="header-brand"><span class="logo">WP</span> webauthn-passkey</a>
-    <nav class="header-nav">
-      <a href="getting-started.html">Get Started</a>
-      <a href="backend-api.html">API</a>
-      <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
-    </nav>
-  </header>
-
-  <aside class="sidebar">
-    <h3>Getting Started</h3>
-    <ul>
-      <li><a href="index.html">Overview</a></li>
-      <li><a href="getting-started.html">Quick Start</a></li>
-      <li><a href="installation.html">Installation</a></li>
-      <li><a href="core-concepts.html">Core Concepts</a></li>
-    </ul>
-    <h3>API Reference</h3>
-    <ul>
-      <li><a href="backend-api.html">Backend API</a></li>
-      <li><a href="frontend-api.html">Frontend API</a></li>
-      <li><a href="adapters.html">Adapters</a></li>
-      <li><a href="storage.html">Storage</a></li>
-      <li><a href="errors.html">Errors</a></li>
-      <li><a href="core-module.html">Core Module</a></li>
-    </ul>
-    <h3>Guides</h3>
-    <ul>
-      <li><a href="security.html">Security</a></li>
-      <li><a href="deployment.html">Deployment</a></li>
-      <li><a href="testing.html">Testing</a></li>
-      <li><a href="typescript.html">TypeScript</a></li>
-    </ul>
-    <h3>Help</h3>
-    <ul>
-      <li><a href="migration.html">Migration</a></li>
-      <li><a href="troubleshooting.html">Troubleshooting</a></li>
-      <li><a href="faq.html">FAQ</a></li>
-      <li><a href="changelog.html">Changelog</a></li>
-    </ul>
-  </aside>
-
   <main class="main">
-    <p class="breadcrumbs"><a href="index.html">Home</a><span>›</span>Storage</p>
-    <h1>Storage Backends</h1>
-    <p class="lead">Implement 6 async methods to plug in any database.</p>
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="storage.html">Reference</a><span class="sep">›</span>
+        Storage
+      </p>
 
-    <h2 id="interface">The StorageAdapter interface</h2>
-<pre><code>class StorageAdapter {
+      <h1>Storage</h1>
+      <p class="lead">
+        Implement six async methods to plug in any database. <code>MemoryStorage</code>
+        is included for development; production apps use Prisma, Redis, Mongo,
+        D1, or a custom adapter.
+      </p>
+
+      <h2 id="interface">The StorageAdapter interface</h2>
+
+      <pre data-lang="javascript"><code>class StorageAdapter {
   async getUserByUsername(username) { /* → user | null */ }
   async saveUser({ id, username }) { /* → user */ }
   async saveCredential({ username, credentialId, publicKey, counter }) {}
@@ -66,41 +34,45 @@
   async consumeChallenge(key) { /* → data | null */ }
 }</code></pre>
 
-    <h2 id="data-shapes">Data shapes</h2>
+      <h2 id="data-shapes">Data shapes</h2>
 
-    <h3>User</h3>
-<pre><code>{
+      <h3>User</h3>
+      <pre data-lang="javascript"><code>{
   id: Buffer,                    // 16 random bytes
-  username: 'Liora Addo',
+  username: 'liora',
   credentials: [
     {
-      id: Buffer,                // credential ID (16-32 bytes)
+      id: Buffer,                // credential ID
       publicKey: Buffer,         // SPKI DER public key
       counter: 0                 // sign counter
     }
   ]
 }</code></pre>
 
-    <h3>Challenge</h3>
-<pre><code>{
+      <h3>Challenge</h3>
+      <pre data-lang="javascript"><code>{
   challenge: 'base64url...',     // 43-char challenge
-  username: 'Liora Addo',
+  username: 'liora',
   type: 'register' | 'login',
   expiresAt: 1234567890          // Date.now() + timeout
 }</code></pre>
 
-    <h2 id="memory">In-Memory (default)</h2>
-<pre><code>const { MemoryStorage } = require('webauthn-passkey');
+      <h2 id="memory">In-Memory (default)</h2>
+      <pre data-lang="javascript"><code>const { MemoryStorage } = require('webauthn-passkey');
 const storage = new MemoryStorage();</code></pre>
-    <div class="callout danger">
-      <p class="callout-title">Development only</p>
-      <p>Data is lost on restart. Not process-safe. Use Postgres, Redis, or Mongo for production.</p>
-    </div>
 
-    <h2 id="prisma">PostgreSQL with Prisma</h2>
+      <div class="callout danger">
+        <p class="callout-title">Development only</p>
+        <p>
+          Data is lost on restart. Not process-safe. Use Postgres, Redis, or
+          Mongo for production.
+        </p>
+      </div>
 
-    <h3>schema.prisma</h3>
-<pre><code>model User {
+      <h2 id="prisma">PostgreSQL with Prisma</h2>
+
+      <h3>schema.prisma</h3>
+      <pre data-lang="javascript"><code>model User {
   id          Bytes        @id
   username    String       @unique
   credentials Credential[]
@@ -122,8 +94,8 @@ model Challenge {
   expiresAt BigInt
 }</code></pre>
 
-    <h3>PrismaStorage.js</h3>
-<pre><code>const { StorageAdapter } = require('webauthn-passkey');
+      <h3>PrismaStorage.js</h3>
+      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
 const { PrismaClient } = require('@prisma/client');
 const crypto = require('crypto');
 
@@ -170,13 +142,14 @@ class PrismaStorage extends StorageAdapter {
     const ch = await this.prisma.challenge.findUnique({ where: { key } });
     if (!ch) return null;
     await this.prisma.challenge.delete({ where: { key } });
-    if (Number(ch.expiresAt) < Date.now()) return null;
+    if (Number(ch.expiresAt) &lt; Date.now()) return null;
     return { ...ch, expiresAt: Number(ch.expiresAt) };
   }
 }</code></pre>
 
-    <h2 id="redis">Redis</h2>
-<pre><code>const { StorageAdapter } = require('webauthn-passkey');
+      <h2 id="redis">Redis</h2>
+
+      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
 const crypto = require('crypto');
 
 class RedisStorage extends StorageAdapter {
@@ -192,7 +165,7 @@ class RedisStorage extends StorageAdapter {
     return {
       id: Buffer.from(u.id, 'hex'),
       username: u.username,
-      credentials: u.credentials.map((c) => ({
+      credentials: u.credentials.map((c) =&gt; ({
         id: Buffer.from(c.id, 'hex'),
         publicKey: Buffer.from(c.publicKey, 'hex'),
         counter: c.counter,
@@ -212,7 +185,7 @@ class RedisStorage extends StorageAdapter {
     await this.redis.set(`user:${username}`, JSON.stringify({
       id: user.id.toString('hex'),
       username: user.username,
-      credentials: user.credentials.map((c) => ({
+      credentials: user.credentials.map((c) =&gt; ({
         id: c.id.toString('hex'),
         publicKey: c.publicKey.toString('hex'),
         counter: c.counter,
@@ -223,13 +196,13 @@ class RedisStorage extends StorageAdapter {
   async updateCredentialCounter(username, credentialId, counter) {
     const user = await this.getUserByUsername(username);
     if (!user) return;
-    const cred = user.credentials.find((c) => c.id.equals(credentialId));
+    const cred = user.credentials.find((c) =&gt; c.id.equals(credentialId));
     if (!cred) return;
     cred.counter = counter;
     await this.redis.set(`user:${username}`, JSON.stringify({
       id: user.id.toString('hex'),
       username: user.username,
-      credentials: user.credentials.map((c) => ({
+      credentials: user.credentials.map((c) =&gt; ({
         id: c.id.toString('hex'),
         publicKey: c.publicKey.toString('hex'),
         counter: c.counter,
@@ -249,29 +222,109 @@ class RedisStorage extends StorageAdapter {
     if (!raw) return null;
     await this.redis.del(`challenge:${key}`);
     const data = JSON.parse(raw);
-    if (data.expiresAt < Date.now()) return null;
+    if (data.expiresAt &lt; Date.now()) return null;
     return data;
   }
 }</code></pre>
 
-    <h2 id="custom-storage">Custom storage from scratch</h2>
-    <p>Just extend <code>StorageAdapter</code> and implement all 6 methods:</p>
-<pre><code>const { StorageAdapter } = require('webauthn-passkey');
+      <h2 id="mongo">MongoDB</h2>
 
-class SQLiteStorage extends StorageAdapter {
+      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
+const crypto = require('crypto');
+
+class MongoStorage extends StorageAdapter {
   constructor(db) {
     super();
-    this.db = db;
+    this.users = db.collection('users');
+    this.challenges = db.collection('challenges');
+    this.challenges.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   }
 
   async getUserByUsername(username) {
-    const user = this.db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+    return this.users.findOne({ username });
+  }
+
+  async saveUser({ id, username }) {
+    await this.users.updateOne(
+      { username },
+      { $setOnInsert: { id, username, credentials: [] } },
+      { upsert: true }
+    );
+    return { id, username, credentials: [] };
+  }
+
+  async saveCredential({ username, credentialId, publicKey, counter }) {
+    await this.users.updateOne(
+      { username },
+      { $push: { credentials: { id: credentialId, publicKey, counter } } }
+    );
+  }
+
+  async updateCredentialCounter(username, credentialId, counter) {
+    await this.users.updateOne(
+      { username, 'credentials.id': credentialId },
+      { $set: { 'credentials.$.counter': counter } }
+    );
+  }
+
+  async saveChallenge(key, data) {
+    await this.challenges.insertOne({
+      _id: key,
+      ...data,
+      expiresAt: new Date(data.expiresAt),
+    });
+  }
+
+  async consumeChallenge(key) {
+    const doc = await this.challenges.findOneAndDelete({ _id: key });
+    if (!doc || doc.expiresAt.getTime() &lt; Date.now()) return null;
+    return { ...doc, expiresAt: doc.expiresAt.getTime() };
+  }
+}</code></pre>
+
+      <h2 id="sqlite">SQLite</h2>
+
+      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
+const Database = require('better-sqlite3');
+
+class SQLiteStorage extends StorageAdapter {
+  constructor(dbPath = 'passkey.db') {
+    super();
+    this.db = new Database(dbPath);
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS users (
+        id BLOB PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS credentials (
+        id BLOB PRIMARY KEY,
+        user_id BLOB NOT NULL,
+        public_key BLOB NOT NULL,
+        counter INTEGER DEFAULT 0,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      CREATE TABLE IF NOT EXISTS challenges (
+        key TEXT PRIMARY KEY,
+        challenge TEXT NOT NULL,
+        username TEXT NOT NULL,
+        type TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+    `);
+  }
+
+  async getUserByUsername(username) {
+    const user = this.db
+      .prepare('SELECT * FROM users WHERE username = ?')
+      .get(username);
     if (!user) return null;
-    const creds = this.db.prepare('SELECT * FROM credentials WHERE user_id = ?').all(user.id);
+    const creds = this.db
+      .prepare('SELECT * FROM credentials WHERE user_id = ?')
+      .all(user.id);
     return {
       id: user.id,
       username: user.username,
-      credentials: creds.map((c) => ({
+      credentials: creds.map((c) =&gt; ({
         id: c.id,
         publicKey: c.public_key,
         counter: c.counter,
@@ -285,7 +338,9 @@ class SQLiteStorage extends StorageAdapter {
   }
 
   async saveCredential({ username, credentialId, publicKey, counter }) {
-    const user = this.db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+    const user = this.db
+      .prepare('SELECT id FROM users WHERE username = ?')
+      .get(username);
     this.db.prepare(
       'INSERT INTO credentials (id, user_id, public_key, counter) VALUES (?, ?, ?, ?)'
     ).run(credentialId, user.id, publicKey, counter);
@@ -305,7 +360,7 @@ class SQLiteStorage extends StorageAdapter {
     const row = this.db.prepare('SELECT * FROM challenges WHERE key = ?').get(key);
     if (!row) return null;
     this.db.prepare('DELETE FROM challenges WHERE key = ?').run(key);
-    if (row.expires_at < Date.now()) return null;
+    if (row.expires_at &lt; Date.now()) return null;
     return {
       challenge: row.challenge,
       username: row.username,
@@ -315,8 +370,11 @@ class SQLiteStorage extends StorageAdapter {
   }
 }</code></pre>
 
-    <h2 id="cloudflare">Cloudflare D1</h2>
-<pre><code>class D1Storage extends StorageAdapter {
+      <h2 id="d1">Cloudflare D1</h2>
+
+      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
+
+class D1Storage extends StorageAdapter {
   constructor(db) {
     super();
     this.db = db;
@@ -329,38 +387,37 @@ class SQLiteStorage extends StorageAdapter {
       .first();
     if (!user) return null;
     const creds = await this.db
-      .prepare('SELECT * FROM credentials WHERE userId = ?')
+      .prepare('SELECT * FROM credentials WHERE user_id = ?')
       .bind(user.id)
       .all();
     return {
       id: new Uint8Array(user.id),
       username: user.username,
-      credentials: creds.results.map((c) => ({
+      credentials: creds.results.map((c) =&gt; ({
         id: new Uint8Array(c.id),
-        publicKey: new Uint8Array(c.publicKey),
+        publicKey: new Uint8Array(c.public_key),
         counter: c.counter,
       })),
     };
   }
 
-  // ... implement remaining 5 methods
-}</code></pre>
+  // ... see the Cloudflare Workers page for the full implementation</code></pre>
 
-    <h2 id="tips">Storage tips</h2>
-    <ul>
-      <li><strong>Challenges:</strong> use TTL (Redis <code>PX</code>, Mongo TTL index, Postgres cleanup job)</li>
-      <li><strong>Bytes:</strong> store credential IDs and public keys as <code>BYTEA</code> / <code>Buffer</code> — never as base64url text</li>
-      <li><strong>Index:</strong> <code>credentials.id</code> should be indexed (lookup by credential ID)</li>
-      <li><strong>Cleanup:</strong> delete expired challenges periodically or rely on TTL</li>
-      <li><strong>Backups:</strong> losing public keys is fine (users can re-register) but keep backups anyway</li>
-    </ul>
+      <h2 id="tips">Storage tips</h2>
+      <ul>
+        <li><strong>Challenges:</strong> use TTL (Redis <code>PX</code>, Mongo TTL index, Postgres cleanup job)</li>
+        <li><strong>Bytes:</strong> store credential IDs and public keys as <code>BYTEA</code> / <code>Buffer</code> — never base64url text</li>
+        <li><strong>Index:</strong> <code>credentials.id</code> should be indexed (lookup by credential ID)</li>
+        <li><strong>Cleanup:</strong> delete expired challenges periodically or rely on TTL</li>
+        <li><strong>Backups:</strong> losing public keys is fine (users can re-register) but keep backups anyway</li>
+      </ul>
 
-    <footer class="footer">
-      <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
-    </footer>
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
   </main>
-
-  <script src="./assets/script.js"></script>
-  <script src="./assets/search.js"></script>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
 </body>
 </html>

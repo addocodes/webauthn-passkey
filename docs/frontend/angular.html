@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Angular — webauthn-passkey</title>
+  <meta name="description" content="Use webauthn-passkey with Angular. Injectable services, RxJS-compatible, standalone components." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a>
+        <span class="sep">›</span>
+        <a href="vanilla.html">Frontend</a>
+        <span class="sep">›</span>
+        Angular
+      </p>
+
+      <h1>Angular</h1>
+      <p class="lead">
+        Wrap <code>WebAuthnClient</code> in an injectable service and use it
+        in any component. Works with both the modern standalone components
+        and the classic NgModule pattern.
+      </p>
+
+      <h2 id="install">Installation</h2>
+      <pre data-lang="bash"><code>npm install webauthn-passkey
+# or if starting fresh
+ng new my-app --standalone</code></pre>
+
+      <h2 id="service">The passkey service</h2>
+
+      <pre data-lang="typescript"><code>// src/app/services/passkey.service.ts
+import { Injectable, signal } from '@angular/core';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+@Injectable({ providedIn: 'root' })
+export class PasskeyService {
+  private client = new WebAuthnClient({
+    endpoints: {
+      registerOptions: (u) =&gt;
+        `/api/register/options?username=${encodeURIComponent(u)}`,
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt;
+        `/api/login/options?username=${encodeURIComponent(u)}`,
+      loginVerify: () =&gt; '/api/login/verify',
+    },
+  });
+
+  loading = signal(false);
+  error = signal&lt;string | null&gt;(null);
+
+  async register(username: string, displayName = 'Liora Addo') {
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      return await this.client.register(username, displayName);
+    } catch (e: any) {
+      this.error.set(e.message);
+      throw e;
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  async login(username: string) {
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      return await this.client.login(username);
+    } catch (e: any) {
+      this.error.set(e.message);
+      throw e;
+    } finally {
+      this.loading.set(false);
+    }
+  }
+}</code></pre>
+
+      <h2 id="component">Login component</h2>
+
+      <pre data-lang="typescript"><code>// src/app/login/login.component.ts
+import { Component, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { PasskeyService } from '../services/passkey.service';
+
+@Component({
+  selector: 'app-login',
+  standalone: true,
+  imports: [FormsModule],
+  template: `
+    &lt;div class="login-card"&gt;
+      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+
+      &lt;input
+        [(ngModel)]="username"
+        type="text"
+        placeholder="liora"
+        autocomplete="username webauthn"
+      /&gt;
+
+      &lt;button (click)="handleRegister()" [disabled]="passkey.loading()"&gt;
+        {{ passkey.loading() ? 'Waiting…' : 'Create Passkey' }}
+      &lt;/button&gt;
+
+      &lt;button (click)="handleLogin()" [disabled]="passkey.loading()"&gt;
+        {{ passkey.loading() ? 'Waiting…' : 'Sign In' }}
+      &lt;/button&gt;
+
+      @if (status()) {
+        &lt;p class="status"&gt;{{ status() }}&lt;/p&gt;
+      }
+    &lt;/div&gt;
+  `,
+})
+export class LoginComponent {
+  username = 'liora';
+  status = signal('');
+
+  constructor(public passkey: PasskeyService) {}
+
+  async handleRegister() {
+    this.status.set('Waiting for biometric prompt…');
+    try {
+      await this.passkey.register(this.username, 'Liora Addo');
+      this.status.set(`✅ Passkey created for "${this.username}".`);
+    } catch (e: any) {
+      this.status.set(
+        e.name === 'NotAllowedError'
+          ? 'Registration cancelled.'
+          : `❌ ${e.message}`
+      );
+    }
+  }
+
+  async handleLogin() {
+    this.status.set('Waiting for biometric prompt…');
+    try {
+      await this.passkey.login(this.username);
+      this.status.set('✅ Welcome back, Liora Addo!');
+    } catch (e: any) {
+      this.status.set(
+        e.name === 'NotAllowedError'
+          ? 'Login cancelled.'
+          : `❌ ${e.message}`
+      );
+    }
+  }
+}</code></pre>
+
+      <h2 id="rxjs">RxJS version</h2>
+      <p>
+        If you prefer observables over signals:
+      </p>
+
+      <pre data-lang="typescript"><code>import { Injectable } from '@angular/core';
+import { from, Observable, BehaviorSubject } from 'rxjs';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+@Injectable({ providedIn: 'root' })
+export class PasskeyRxService {
+  private client = new WebAuthnClient({
+    endpoints: {
+      registerOptions: (u) =&gt;
+        `/api/register/options?username=${encodeURIComponent(u)}`,
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt;
+        `/api/login/options?username=${encodeURIComponent(u)}`,
+      loginVerify: () =&gt; '/api/login/verify',
+    },
+  });
+
+  loading$ = new BehaviorSubject(false);
+
+  register(username: string, displayName = 'Liora Addo'): Observable&lt;any&gt; {
+    this.loading$.next(true);
+    return from(this.client.register(username, displayName)).pipe(
+      finalize(() =&gt; this.loading$.next(false))
+    );
+  }
+
+  login(username: string): Observable&lt;any&gt; {
+    this.loading$.next(true);
+    return from(this.client.login(username)).pipe(
+      finalize(() =&gt; this.loading$.next(false))
+    );
+  }
+}</code></pre>
+
+      <h2 id="next">Next steps</h2>
+      <ul>
+        <li><a href="react.html">React</a> — hooks pattern</li>
+        <li><a href="vue.html">Vue</a> — composables pattern</li>
+        <li><a href="../guides/typescript.html">TypeScript guide</a></li>
+      </ul>
+
+      <footer class="footer">
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="../index.html">Docs</a>
+        </p>
+      </footer>
+    </div>
+  </main>
+
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>
