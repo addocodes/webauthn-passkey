@@ -878,9 +878,9 @@ The browser and authenticator pick the first algorithm they both support, which 
 
 The browser negotiates: it walks your `pubKeyCredParams` list in order, then asks the authenticator which algorithms it supports. The authenticator picks the most preferred algorithm it can handle. For example:
 
-- A modern YubiKey supports ES256 and EdDSA → picks ES256 (first in our list)
-- A Windows Hello TPM that only supports RS256 → picks RS256
-- A security key that only supports ES256 → picks ES256
+- A modern YubiKey supports ES256 and EdDSA -> picks ES256 (first in our list)
+- A Windows Hello TPM that only supports RS256 -> picks RS256
+- A security key that only supports ES256 -> picks ES256
 
 No library configuration changes required — the same code path handles all four algorithms transparently on both registration and login.
 
