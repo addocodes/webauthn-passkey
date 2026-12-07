@@ -70,8 +70,10 @@ import { WebAuthn } from 'webauthn-passkey';</code></pre>
 //       displayName: 'Liora Addo'
 //     },
 //     pubKeyCredParams: [
-//       { type: 'public-key', alg: -7 },    // ES256
-//       { type: 'public-key', alg: -257 },  // RS256
+//       { type: 'public-key', alg: -7 },    // ES256 (default)
+//       { type: 'public-key', alg: -257 },  // RS256 (Windows Hello)
+//       { type: 'public-key', alg: -35 },   // ES384 (P-384)
+//       { type: 'public-key', alg: -8 },    // EdDSA (Ed25519)
 //     ],
 //     timeout: 60000,
 //     attestation: 'none',
@@ -93,12 +95,29 @@ import { WebAuthn } from 'webauthn-passkey';</code></pre>
         </tbody>
       </table>
 
+      <h3>Algorithm support</h3>
+      <p>
+        <code>pubKeyCredParams</code> advertises <strong>all four</strong>
+        WebAuthn algorithms. Browsers and authenticators pick the first one
+        they support, which maximises compatibility:
+      </p>
+
+      <table>
+        <thead><tr><th>COSE alg</th><th>Algorithm</th><th>Used by</th></tr></thead>
+        <tbody>
+          <tr><td><code>-7</code></td><td>ES256 (P-256 ECDSA)</td><td>Nearly all authenticators (default)</td></tr>
+          <tr><td><code>-257</code></td><td>RS256 (RSA)</td><td>Windows Hello, some TPMs</td></tr>
+          <tr><td><code>-35</code></td><td>ES384 (P-384 ECDSA)</td><td>Higher-security authenticators</td></tr>
+          <tr><td><code>-8</code></td><td>EdDSA (Ed25519)</td><td>Modern authenticators</td></tr>
+        </tbody>
+      </table>
+
       <h3>Behavior</h3>
       <ul>
         <li>If the user doesn't exist, creates a user record via <code>storage.saveUser()</code></li>
         <li>Issues a fresh 32-byte challenge via <code>ChallengeManager</code></li>
         <li>Includes existing credentials in <code>excludeCredentials</code> to prevent duplicate registration</li>
-        <li>Advertises both ES256 and RS256 (required for Windows Hello)</li>
+        <li>Advertises ES256, RS256, ES384, and EdDSA</li>
       </ul>
 
       <h3>Errors</h3>
@@ -131,7 +150,7 @@ import { WebAuthn } from 'webauthn-passkey';</code></pre>
         <li><code>clientDataJSON.origin</code> is in the <code>origin</code> array</li>
         <li><code>rpIdHash</code> in authenticatorData equals <code>sha256(rpId)</code></li>
         <li>Attested credential data is present</li>
-        <li>Public key is extracted from the COSE key (ES256 or RS256)</li>
+        <li>Public key is extracted from the COSE key (ES256, ES384, RS256, or EdDSA)</li>
         <li>Credential stored via <code>storage.saveCredential()</code></li>
       </ol>
 
@@ -143,6 +162,7 @@ import { WebAuthn } from 'webauthn-passkey';</code></pre>
           <tr><td><code>CHALLENGE_MISMATCH</code></td><td>400</td><td>clientDataJSON challenge doesn't match</td></tr>
           <tr><td><code>ORIGIN_MISMATCH</code></td><td>400</td><td>clientDataJSON origin not allowed</td></tr>
           <tr><td><code>RPID_MISMATCH</code></td><td>400</td><td>authenticatorData rpIdHash mismatch</td></tr>
+          <tr><td><code>UNSUPPORTED_ALGORITHM</code></td><td>400</td><td>COCO key uses an unsupported algorithm</td></tr>
           <tr><td><code>MALFORMED</code></td><td>400</td><td>Malformed response or missing fields</td></tr>
         </tbody>
       </table>
@@ -197,7 +217,7 @@ import { WebAuthn } from 'webauthn-passkey';</code></pre>
         <li><code>clientDataJSON.type === 'webauthn.get'</code></li>
         <li>Origin is allowed</li>
         <li>Credential ID belongs to the user</li>
-        <li>Signature verifies with the stored public key</li>
+        <li>Signature verifies with the stored public key (ES256, ES384, RS256, or EdDSA)</li>
         <li>rpIdHash matches</li>
         <li>signCount didn't regress (unless either value is 0)</li>
       </ol>
@@ -213,6 +233,7 @@ import { WebAuthn } from 'webauthn-passkey';</code></pre>
           <tr><td><code>INVALID_SIGNATURE</code></td><td>400</td><td>Signature verification failed</td></tr>
           <tr><td><code>RPID_MISMATCH</code></td><td>400</td><td>authenticatorData rpIdHash mismatch</td></tr>
           <tr><td><code>COUNTER_REGRESSION</code></td><td>400</td><td>signCount decreased (cloned authenticator?)</td></tr>
+          <tr><td><code>UNSUPPORTED_ALGORITHM</code></td><td>400</td><td>Stored key uses an unsupported algorithm</td></tr>
         </tbody>
       </table>
 
@@ -249,7 +270,7 @@ app.listen(3000);</code></pre>
 
       <h3>Direct method calls (custom flow)</h3>
       <pre data-lang="javascript"><code>// Registration
-app.get('/register/options', async (req, res) =&gt; {
+app.get('/register/options', async (req, res) => {
   const options = await wa.generateRegistrationOptions({
     username: req.query.username,
     displayName: 'Liora Addo',
@@ -257,7 +278,7 @@ app.get('/register/options', async (req, res) =&gt; {
   res.json(options);
 });
 
-app.post('/register/verify', async (req, res) =&gt; {
+app.post('/register/verify', async (req, res) => {
   try {
     const result = await wa.verifyRegistration(req.body);
     res.json(result);

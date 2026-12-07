@@ -48,19 +48,34 @@ Core.base64url.encode(Buffer.from([0xfb, 0xff, 0xbf]));
       <p>Convert a decoded COSE key into a Node <code>KeyObject</code>.</p>
 
       <pre data-lang="javascript"><code>const coseKey = Core.cbor.decode(coseBuffer);
-// { 1: 2, 3: -7, -1: 1, -2: &lt;x bytes&gt;, -3: &lt;y bytes&gt; }
-
 const publicKey = Core.cose.toPublicKey(coseKey);
-// → KeyObject (EC or RSA)
+const spki = publicKey.export({ format: 'der', type: 'spki' });</code></pre>
 
-const spki = publicKey.export({ format: 'der', type: 'spki' });
-// → Buffer — ready to store</code></pre>
+      <p><strong>Supported algorithms:</strong></p>
+      <table>
+        <thead>
+          <tr><th>COSE kty</th><th>crv / alg</th><th>WebAuthn algorithm</th><th>Node key type</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>2 (EC2)</td><td>crv=1</td><td>ES256</td><td>ec (P-256)</td></tr>
+          <tr><td>2 (EC2)</td><td>crv=2</td><td>ES384</td><td>ec (P-384)</td></tr>
+          <tr><td>3 (RSA)</td><td>alg=-257</td><td>RS256</td><td>rsa</td></tr>
+          <tr><td>1 (OKP)</td><td>crv=6</td><td>EdDSA (Ed25519)</td><td>ed25519</td></tr>
+        </tbody>
+      </table>
 
-      <p><strong>Supported:</strong></p>
-      <ul>
-        <li>EC2 P-256 (kty=2, crv=1) → ES256</li>
-        <li>RSA (kty=3) → RS256</li>
-      </ul>
+      <h3>algorithmFromKey(coseKey)</h3>
+      <p>Detect the WebAuthn algorithm from a COSE_Key:</p>
+      <pre data-lang="javascript"><code>const alg = Core.cose.algorithmFromKey(coseKey);
+// → { alg: -7, name: 'ES256', hash: 'sha256', type: 'ec', ... }</code></pre>
+
+      <h3>ecPointToSpki(point, curve?)</h3>
+      <p>Wrap a raw uncompressed EC point in SPKI DER:</p>
+      <pre data-lang="javascript"><code>// P-256 (default)
+const spki256 = Core.cose.ecPointToSpki(point);
+
+// P-384
+const spki384 = Core.cose.ecPointToSpki(point, 'P-384');</code></pre>
 
       <h2 id="authdata">Core.AuthData</h2>
       <p>Parses the authenticatorData buffer per WebAuthn spec §6.1.</p>
@@ -85,9 +100,9 @@ authData.hasAttestedData; // boolean</code></pre>
       <pre data-lang="javascript"><code>Core.randomChallenge();
 // → 'r7K2...' (43-char base64url, 32 bytes of entropy)</code></pre>
 
-      <h3>Core.sha256()</h3>
-      <pre data-lang="javascript"><code>Core.sha256(Buffer.from('hello'));
-// → &lt;Buffer 2c f2 4d ba ...&gt; (32 bytes)</code></pre>
+      <h3>Core.sha256() / Core.sha384()</h3>
+      <pre data-lang="javascript"><code>Core.sha256(Buffer.from('hello'));  // → 32-byte Buffer
+Core.sha384(Buffer.from('hello'));  // → 48-byte Buffer</code></pre>
 
       <h3>Core.verifySignature()</h3>
       <pre data-lang="javascript"><code>const ok = Core.verifySignature(
@@ -97,7 +112,22 @@ authData.hasAttestedData; // boolean</code></pre>
 );
 // → true | false</code></pre>
 
-      <p>Handles both ES256 (DER signature) and RS256 (PKCS#1 signature).</p>
+      <p>
+        <code>Core.verifySignature()</code> auto-detects the algorithm from
+        the public key and uses the correct hash and signature encoding:
+      </p>
+
+      <table>
+        <thead>
+          <tr><th>Key type</th><th>Hash</th><th>Signature encoding</th><th>WebAuthn algorithm</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>ec (P-256)</td><td>SHA-256</td><td>DER (ECDSA)</td><td>ES256</td></tr>
+          <tr><td>ec (P-384)</td><td>SHA-384</td><td>DER (ECDSA)</td><td>ES384</td></tr>
+          <tr><td>rsa</td><td>SHA-256</td><td>PKCS#1 v1.5</td><td>RS256</td></tr>
+          <tr><td>ed25519</td><td>none</td><td>raw</td><td>EdDSA</td></tr>
+        </tbody>
+      </table>
 
       <h3>Core.verifyClientData()</h3>
       <pre data-lang="javascript"><code>const cd = Core.verifyClientData(clientDataJSONB64, {
@@ -146,6 +176,7 @@ function manualVerifyRegistration({ storedChallenge, rpId, origins, response }) 
     Core.base64url.decode(response.response.clientDataJSON).toString()
   );
   const { authData } = Core.parseAttestation(response.response.attestationObject);
+  const alg = Core.cose.algorithmFromKey(authData.credentialPublicKey);
 
   return {
     origin: clientData.origin,
@@ -157,6 +188,7 @@ function manualVerifyRegistration({ storedChallenge, rpId, origins, response }) 
     credentialIdLength: authData.credentialId?.length,
     userVerified: authData.userVerified,
     userPresent: authData.userPresent,
+    algorithm: alg.name,
   };
 }</code></pre>
 

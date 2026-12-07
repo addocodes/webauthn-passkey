@@ -1,6 +1,6 @@
 {
   "name": "webauthn-passkey",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Class-based, framework-agnostic WebAuthn/Passkey library for any Node backend and any frontend (CJS, ESM, UMD, TypeScript)",
   "type": "commonjs",
   "main": "src/index.js",

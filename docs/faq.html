@@ -59,14 +59,21 @@
 
       <h3>What algorithms are supported?</h3>
       <table>
-        <thead><tr><th>Algorithm</th><th>Status</th></tr></thead>
+        <thead>
+          <tr><th>Algorithm</th><th>COSE alg</th><th>Status</th><th>Notes</th></tr>
+        </thead>
         <tbody>
-          <tr><td>ES256 (P-256 ECDSA)</td><td>✅ Default</td></tr>
-          <tr><td>RS256 (RSA)</td><td>✅ Supported — Windows Hello compatible</td></tr>
-          <tr><td>ES384 (P-384)</td><td>🔜 Planned</td></tr>
-          <tr><td>EdDSA (Ed25519)</td><td>❌ Not supported</td></tr>
+          <tr><td>ES256 (P-256 ECDSA)</td><td><code>-7</code></td><td>✅ Default</td><td>Supported by nearly all authenticators</td></tr>
+          <tr><td>RS256 (RSA)</td><td><code>-257</code></td><td>✅ Supported</td><td>Required for Windows Hello and some TPMs</td></tr>
+          <tr><td>ES384 (P-384 ECDSA)</td><td><code>-35</code></td><td>✅ Supported</td><td>Higher security curve; rare but spec-compliant</td></tr>
+          <tr><td>EdDSA (Ed25519)</td><td><code>-8</code></td><td>✅ Supported</td><td>Modern algorithm; fast verification</td></tr>
         </tbody>
       </table>
+      <p>
+        All four algorithms are advertised in <code>pubKeyCredParams</code>
+        during registration. Browsers and authenticators pick the first one
+        they support, which maximises compatibility across all platforms.
+      </p>
 
       <h3>Can my server be breached?</h3>
       <p>
@@ -194,6 +201,7 @@
           <tr><td>Class-based API</td><td>✅</td><td>❌</td></tr>
           <tr><td>HTTP adapters built-in</td><td>✅</td><td>❌</td></tr>
           <tr><td>Storage abstraction</td><td>✅</td><td>⚠️</td></tr>
+          <tr><td>ES256 + RS256 + ES384 + EdDSA</td><td>✅</td><td>✅</td></tr>
           <tr><td>Attestation support</td><td>🔜</td><td>✅</td></tr>
         </tbody>
       </table>

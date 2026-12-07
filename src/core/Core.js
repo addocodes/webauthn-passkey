@@ -19,11 +19,23 @@ class Core {
     return crypto.createHash('sha256').update(data).digest();
   }
 
+  static sha384(data) {
+    return crypto.createHash('sha384').update(data).digest();
+  }
+
   /**
-   * Verify a WebAuthn signature.
-   * Branches on the public key's type:
-   *   - EC  (P-256, ES256) → ECDSA signature, DER-encoded
-   *   - RSA (RS256)        → PKCS#1 v1.5 signature, raw bytes
+   * Verify a WebAuthn signature. Auto-detects the algorithm from
+   * the public key and uses the correct hash + signature encoding.
+   *
+   *   - EC P-256 → ES256 (SHA-256, DER)
+   *   - EC P-384 → ES384 (SHA-384, DER)
+   *   - RSA      → RS256 (SHA-256, PKCS#1 v1.5)
+   *   - Ed25519  → EdDSA (no hash, raw)
+   *
+   * @param {Buffer} publicKeyDer  SPKI DER public key
+   * @param {Buffer} signature     Raw signature from the authenticator
+   * @param {Buffer} signedData    What was signed
+   * @returns {boolean}
    */
   static verifySignature(publicKeyDer, signature, signedData) {
     const key = crypto.createPublicKey({
@@ -32,17 +44,44 @@ class Core {
       type: 'spki',
     });
 
-    if (key.asymmetricKeyType === 'rsa' || key.asymmetricKeyType === 'rsa-pss') {
-      // RS256 — PKCS#1 v1.5 with SHA-256 (rsa-pss also uses SHA-256 here)
+    const keyType = key.asymmetricKeyType;
+
+    if (keyType === 'rsa' || keyType === 'rsa-pss') {
       return crypto.verify('sha256', signedData, key, signature);
     }
 
-    // ES256 — ECDSA, DER-encoded signature
-    return crypto.verify(
-      'sha256',
-      signedData,
-      { key, dsaEncoding: 'der' },
-      signature
+    if (keyType === 'ed25519') {
+      return crypto.verify(null, signedData, key, signature);
+    }
+
+    if (keyType === 'ec') {
+      const curve = key.asymmetricKeyDetails?.namedCurve || 'prime256v1';
+
+      if (curve === 'prime256v1' || curve === 'secp256r1') {
+        return crypto.verify(
+          'sha256',
+          signedData,
+          { key, dsaEncoding: 'der' },
+          signature
+        );
+      }
+
+      if (curve === 'secp384r1') {
+        return crypto.verify(
+          'sha384',
+          signedData,
+          { key, dsaEncoding: 'der' },
+          signature
+        );
+      }
+
+      throw WebAuthnError.unsupportedAlgorithm(
+        `Unsupported EC curve: ${curve}`
+      );
+    }
+
+    throw WebAuthnError.unsupportedAlgorithm(
+      `Unsupported key type: ${keyType}`
     );
   }
 

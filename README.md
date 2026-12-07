@@ -1,7 +1,6 @@
 # webauthn-passkey
 
-> 🔐 **Class-based, framework-agnostic WebAuthn/Passkey library** for Node.js backends and browser frontends.  
-> Zero runtime dependencies. Full TypeScript support. CJS + ESM + UMD builds.
+Class-based, framework-agnostic WebAuthn/Passkey library for Node.js backends and browser frontends. Zero runtime dependencies. Full TypeScript support. CJS + ESM + UMD builds.
 
 [![npm version](https://img.shields.io/npm/v/webauthn-passkey.svg)](https://www.npmjs.com/package/webauthn-passkey)
 [![npm downloads](https://img.shields.io/npm/dm/webauthn-passkey.svg)](https://www.npmjs.com/package/webauthn-passkey)
@@ -9,56 +8,26 @@
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-ready-blue.svg)](https://www.typescriptlang.org/)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](package.json)
-[![Tests](https://github.com/yourusername/webauthn-passkey/actions/workflows/test.yml/badge.svg)](https://github.com/yourusername/webauthn-passkey/actions)
+
+Full documentation: [https://addocodes.github.io/webauthn-passkey/](https://addocodes.github.io/webauthn-passkey/)
 
 ---
 
 ## Table of Contents
 
 - [What is this?](#what-is-this)
-- [Why `webauthn-passkey`?](#why-webauthn-passkey)
+- [Why webauthn-passkey?](#why-webauthn-passkey)
 - [Features](#features)
 - [Installation](#installation)
-- [Quick Start](#quick-start)
-  - [Backend — Express](#backend--express)
-  - [Backend — Fastify](#backend--fastify)
-  - [Backend — Koa](#backend--koa)
-  - [Backend — Hono](#backend--hono)
-  - [Backend — Raw Node `http`](#backend--raw-node-http)
-  - [Frontend — Any Framework](#frontend--any-framework)
+- [Quick start](#quick-start)
+- [Backend integrations](#backend-integrations)
+- [Frontend integrations](#frontend-integrations)
+- [Algorithm support](#algorithm-support)
 - [Architecture](#architecture)
-- [API Reference](#api-reference)
-  - [`WebAuthn` (backend orchestrator)](#webauthn-backend-orchestrator)
-  - [`WebAuthnClient` (frontend)](#webauthnclient-frontend)
-  - [`Core` (static façade)](#core-static-façade)
-  - [`StorageAdapter`](#storageadapter)
-  - [`ChallengeManager`](#challengemanager)
-  - [`WebAuthnError`](#webauthnerror)
-  - [Adapters](#adapters)
-- [Storage Backends](#storage-backends)
-  - [In-Memory (default)](#in-memory-default)
-  - [PostgreSQL with Prisma](#postgresql-with-prisma)
-  - [Redis](#redis)
-  - [MongoDB](#mongodb)
-  - [Cloudflare D1 / KV](#cloudflare-d1--kv)
-- [Frontend Integration](#frontend-integration)
-  - [Vanilla JavaScript](#vanilla-javascript)
-  - [React](#react)
-  - [Vue 3](#vue-3)
-  - [Svelte / SvelteKit](#svelte--sveltekit)
-  - [Angular](#angular)
-  - [SolidJS](#solidjs)
-  - [Next.js](#nextjs)
-  - [Nuxt 3](#nuxt-3)
-- [Advanced Usage](#advanced-usage)
-  - [Multiple Origins (dev + prod)](#multiple-origins-dev--prod)
-  - [Passkey-only mode (no username)](#passkey-only-mode-no-username)
-  - [Session Management](#session-management)
-  - [Custom Error Handling](#custom-error-handling)
-  - [Low-level crypto access with `Core`](#low-level-crypto-access-with-core)
-  - [Custom Storage Backend](#custom-storage-backend)
-  - [Serverless / Edge Deployments](#serverless--edge-deployments)
-- [Security Considerations](#security-considerations)
+- [API reference](#api-reference)
+- [Storage backends](#storage-backends)
+- [Project layout](#project-layout)
+- [Security](#security)
 - [Testing](#testing)
 - [TypeScript](#typescript)
 - [Builds](#builds)
@@ -66,62 +35,79 @@
 - [FAQ](#faq)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
+- [Links](#links)
 - [License](#license)
 
 ---
 
 ## What is this?
 
-**`webauthn-passkey`** is a **class-based**, **framework-agnostic** WebAuthn / Passkey library for:
+`webauthn-passkey` is a class-based, framework-agnostic WebAuthn / Passkey library for:
 
-- **Any Node.js backend** — Express, Fastify, Koa, Hono, raw `http`, Next.js, Nuxt, serverless functions
-- **Any browser frontend** — React, Vue, Svelte, Angular, Solid, vanilla JS
-- **Any module system** — CommonJS, ESM, UMD
+- Any Node.js backend — Express, Fastify, Koa, Hono, raw `http`, Next.js, Nuxt, Cloudflare Workers, AWS Lambda, Deno, Bun
+- Any browser frontend — React, Vue, Svelte, Angular, Solid, Preact, Qwik, Astro, vanilla JS
+- Any module system — CommonJS, ESM, UMD
 
-It uses only **native browser APIs** (`navigator.credentials`) and **Node's built-in `crypto` module**. No third-party runtime dependencies. No lock-in. No "magic".
+It uses only native browser APIs (`navigator.credentials`) and Node's built-in `crypto` module. No third-party runtime dependencies. No lock-in. No magic.
 
 You get passwordless authentication via:
 
-- 🔑 **Passkeys** (biometrics, device PIN)
-- 🗝️ **Security keys** (YubiKey, Titan, etc.)
-- 📱 **Cross-device authentication** (scan QR with your phone)
+- Passkeys (biometrics, device PIN)
+- Security keys (YubiKey, Titan, and others)
+- Cross-device authentication (scan a QR code with your phone)
 
 ---
 
-## Why `webauthn-passkey`?
+## Why webauthn-passkey?
+
+Passwords are phishable, reusable, and transmitted to servers on every login. Passkeys are bound to the origin, never leave the device, and cannot be replayed.
+
+| Property | Password | Passkey |
+|---|---|---|
+| Phishable | Yes | No |
+| Reusable across sites | Yes (bad UX) | No (per-origin) |
+| Transmitted to server | Yes | No (only public key) |
+| Server can be breached | Password dump | Only public keys leak |
+| User effort | Memorize | Biometrics (Touch ID, Face ID) |
+| Cross-device | Manual sync | Cloud-synced (iCloud, Google) |
+| Replay attack | Possible | Impossible (single-use challenge) |
+
+How `webauthn-passkey` compares to other libraries:
 
 | Feature | `webauthn-passkey` | `@simplewebauthn` | `fido2-lib` |
 |---|---|---|---|
-| **Zero runtime dependencies** | ✅ | ❌ | ❌ |
-| **Class-based API** | ✅ | ❌ (functions) | ✅ |
-| **Framework-agnostic backend** | ✅ | ⚠️ (helpers only) | ❌ |
-| **Framework-agnostic frontend** | ✅ | ✅ | ❌ (backend only) |
-| **CJS + ESM + UMD** | ✅ | ⚠️ partial | ❌ |
-| **Full TypeScript declarations** | ✅ | ✅ | ✅ |
-| **Built-in HTTP adapters** (Express/Fastify/Koa/Hono/Node) | ✅ | ❌ | ❌ |
-| **Storage adapter pattern** | ✅ | ⚠️ | ❌ |
-| **Static `Core` façade** (`cbor`, `base64url`, `cose`) | ✅ | ❌ | ⚠️ |
-| **Works in serverless / edge** | ✅ | ✅ | ⚠️ |
+| Zero runtime deps | Yes | No | No |
+| Class-based | Yes | No (functions) | Yes |
+| Framework-agnostic backend | Yes | Partial (helpers only) | No |
+| Framework-agnostic frontend | Yes | Yes | No |
+| Built-in HTTP adapters | Yes — 5 | No | No |
+| Storage adapter pattern | Yes | Partial | No |
+| CJS + ESM + UMD | Yes | Partial | No |
+| Full TypeScript | Yes | Yes | Yes |
+| Serverless / Edge ready | Yes | Yes | Partial |
+| ES256 + RS256 + ES384 + EdDSA | Yes | Yes | Yes |
+| Attestation verification | Planned | Yes | Yes |
 
 ---
 
 ## Features
 
-- 🔐 **Full WebAuthn Level 2 / Level 3 verification** — challenges, origin, rpId, clientDataJSON, authenticatorData, signature
-- **Class-based design** — every layer is a class you can extend
-- **Framework-agnostic core** — `WebAuthn` never touches `req`/`res`
-- **5 built-in backend adapters** — Express, Fastify, Koa, Hono, raw Node
-- **Framework-agnostic frontend client** — works with any browser framework
-- **Dual CJS + ESM + UMD builds** — works in Node, bundlers, and `<script>` tags
-- **First-class TypeScript** — `.d.ts` next to every JS module
-- **Pluggable storage** — in-memory, Postgres, Redis, Mongo, D1, anything
-- **Anti-replay counter checks** with sensible defaults
-- **Zero runtime dependencies** — only `crypto`, `http`, `fs`, `path`
-- **100+ tests** using Node's built-in test runner
-- **Cross-device & cross-platform** authentication supported
-- **Multi-origin support** for dev + staging + prod
-- **Structured error codes** via `WebAuthnError`
-- **Low-level `Core`** for advanced use cases
+- Full WebAuthn Level 2/3 verification — challenges, origin, rpId, clientDataJSON, authenticatorData, signatures, counters
+- Class-based design — every layer is a class you can extend
+- Framework-agnostic core — `WebAuthn` never touches `req`/`res`
+- 5 built-in backend adapters — Express, Fastify, Koa, Hono, raw Node
+- Framework-agnostic frontend client — works with any browser framework
+- Dual CJS + ESM + UMD builds — works in Node, bundlers, and `<script>` tags
+- First-class TypeScript — `.d.ts` next to every JS module
+- Pluggable storage — in-memory, Postgres, Redis, Mongo, D1, SQLite
+- Anti-replay counter checks with sensible defaults
+- Zero runtime dependencies — only `crypto`, `http`, `fs`, `path`
+- ES256 + RS256 + ES384 + EdDSA — full compatibility with Windows Hello, all platform authenticators, modern Ed25519 devices, and higher-security P-384 authenticators
+- Cross-device and cross-platform authentication supported
+- Multi-origin support for dev + staging + prod
+- Structured error codes via `WebAuthnError`
+- Low-level `Core` for advanced use cases
+- 130+ tests using Node's built-in test runner
 
 ---
 
@@ -133,84 +119,66 @@ npm install webauthn-passkey
 pnpm add webauthn-passkey
 # or
 yarn add webauthn-passkey
+# or
+bun add webauthn-passkey
 ```
 
-Requires **Node.js ≥ 18** on the backend.
+Requires Node.js 18 or newer on the backend and a modern browser (Chrome 108+, Safari 16+, Edge 108+, Firefox 119+).
+
+No postinstall scripts, no native compilation, no binary downloads.
+
+See the full [Installation guide](https://addocodes.github.io/webauthn-passkey/installation.html) for all import variants (CJS, ESM, UMD, subpaths).
 
 ---
 
-## Quick Start
+## Quick start
 
-### Backend — Express
+### Backend — any framework
+
+The `WebAuthn` class is framework-agnostic. Pick an adapter for your framework, or use the base class directly.
+
+**Express:**
 
 ```js
 const express = require('express');
-const {
-  WebAuthn,
-  MemoryStorage,
-  ExpressAdapter,
-} = require('webauthn-passkey');
+const { WebAuthn, MemoryStorage, ExpressAdapter } = require('webauthn-passkey');
 
 const app = express();
 app.use(express.json());
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
 });
 
 app.use('/api', new ExpressAdapter(wa).router(express));
-
-app.listen(3000, () => console.log('→ http://localhost:3000'));
+app.listen(3000);
 ```
 
-### Backend — Fastify
+**Fastify:**
 
 ```js
 const fastify = require('fastify')();
 const { WebAuthn, MemoryStorage, FastifyAdapter } = require('webauthn-passkey');
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
 });
 
-fastify.register((f) => new FastifyAdapter(wa).register(f), { prefix: '/api' });
+fastify.register(
+  (f) => new FastifyAdapter(wa).register(f),
+  { prefix: '/api' }
+);
 
-fastify.listen({ port: 3000 }, () => console.log('→ http://localhost:3000'));
+fastify.listen({ port: 3000 });
 ```
 
-### Backend — Koa
-
-```js
-const Koa = require('koa');
-const Router = require('@koa/router');
-const bodyParser = require('koa-bodyparser');
-const { WebAuthn, MemoryStorage, KoaAdapter } = require('webauthn-passkey');
-
-const app = new Koa();
-app.use(bodyParser());
-
-const wa = new WebAuthn({
-  rpName: 'My App',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
-const router = new Router();
-new KoaAdapter(wa).mount(router);
-app.use(router.routes());
-app.use(router.allowedMethods());
-
-app.listen(3000, () => console.log('→ http://localhost:3000'));
-```
-
-### Backend — Hono
+**Hono:**
 
 ```js
 const { Hono } = require('hono');
@@ -218,165 +186,778 @@ const { serve } = require('@hono/node-server');
 const { WebAuthn, MemoryStorage, HonoAdapter } = require('webauthn-passkey');
 
 const app = new Hono();
-
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
 });
 
-new HonoAdapter(wa).mount(app);
+new HonoAdapter(wa).mount(app, '/api');
 serve({ fetch: app.fetch, port: 3000 });
 ```
 
-### Backend — Raw Node `http`
+### Frontend — any framework
 
-```js
-const http = require('http');
-const { WebAuthn, MemoryStorage, NodeAdapter } = require('webauthn-passkey');
+**React:**
 
-const wa = new WebAuthn({
-  rpName: 'My App',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
+```jsx
+import { useMemo, useState } from 'react';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
 
-const handler = new NodeAdapter(wa).handler();
+export function usePasskey() {
+  const [loading, setLoading] = useState(false);
+  const client = useMemo(() => new WebAuthnClient({
+    endpoints: {
+      registerOptions: (u) => `/api/register/options?username=${u}`,
+      registerVerify: () => '/api/register/verify',
+      loginOptions: (u) => `/api/login/options?username=${u}`,
+      loginVerify: () => '/api/login/verify',
+    },
+  }), []);
 
-http.createServer(async (req, res) => {
-  if (await handler(req, res)) return;
-  res.writeHead(404);
-  res.end('Not found');
-}).listen(3000);
+  return { client, loading, setLoading };
+}
 ```
 
-### Frontend — Any Framework
+**Vue 3:**
 
-```js
+```vue
+<script setup>
+import { ref } from 'vue';
 import { WebAuthnClient } from 'webauthn-passkey/frontend';
 
 const auth = new WebAuthnClient({
   endpoints: {
-    registerOptions: (u) => `/api/register/options?username=${encodeURIComponent(u)}`,
-    registerVerify:  ()  => '/api/register/verify',
-    loginOptions:    (u) => `/api/login/options?username=${encodeURIComponent(u)}`,
-    loginVerify:     ()  => '/api/login/verify',
+    registerOptions: (u) => `/api/register/options?username=${u}`,
+    registerVerify: () => '/api/register/verify',
+    loginOptions: (u) => `/api/login/options?username=${u}`,
+    loginVerify: () => '/api/login/verify',
   },
 });
 
-// Register a passkey
-await auth.register('Liora Addo');
-
-// Log in with the passkey
-const result = await auth.login('Liora Addo');
-console.log(result.username); // 'Liora Addo'
+const username = ref('liora');
+async function register() {
+  await auth.register(username.value, 'Liora Addo');
+}
+</script>
 ```
 
-**That's it.** The browser will prompt for biometrics/security key. Everything else is handled.
+**Vanilla (UMD):**
+
+```html
+<script src="/vendor/webauthn-passkey/frontend.umd.js"></script>
+<script>
+  const auth = new WebAuthnPasskey.WebAuthnClient({
+    endpoints: {
+      registerOptions: (u) => `/api/register/options?username=${u}`,
+      registerVerify: () => '/api/register/verify',
+      loginOptions: (u) => `/api/login/options?username=${u}`,
+      loginVerify: () => '/api/login/verify',
+    },
+  });
+
+  await auth.register('liora', 'Liora Addo');
+  await auth.login('liora');
+</script>
+```
+
+---
+
+## Backend integrations
+
+Each framework has its own guide on the documentation site. Here is the summary.
+
+### Express
+
+The most popular Node framework. One-line router integration.
+
+```js
+const express = require('express');
+const { WebAuthn, MemoryStorage, ExpressAdapter } = require('webauthn-passkey');
+
+const app = express();
+app.use(express.json());
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
+});
+
+app.use('/api', new ExpressAdapter(wa).router(express));
+```
+
+Routes mounted: `GET /register/options`, `POST /register/verify`, `GET /login/options`, `POST /login/verify`.
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/express.html](https://addocodes.github.io/webauthn-passkey/backend/express.html)
+
+### Fastify
+
+High-performance framework. Plugin-based mounting.
+
+```js
+fastify.register(
+  (f) => new FastifyAdapter(wa).register(f),
+  { prefix: '/api' }
+);
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/fastify.html](https://addocodes.github.io/webauthn-passkey/backend/fastify.html)
+
+### Koa
+
+Modern middleware stack from the Express team.
+
+```js
+const router = new Router();
+new KoaAdapter(wa).mount(router, '/api');
+app.use(router.routes()).use(router.allowedMethods());
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/koa.html](https://addocodes.github.io/webauthn-passkey/backend/koa.html)
+
+### Hono
+
+Ultrafast, edge-ready. Runs on Node, Deno, Bun, Workers.
+
+```js
+const app = new Hono();
+new HonoAdapter(wa).mount(app, '/api');
+serve({ fetch: app.fetch, port: 3000 });
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/hono.html](https://addocodes.github.io/webauthn-passkey/backend/hono.html)
+
+### Raw Node http
+
+No framework at all. Perfect for serverless or microservices.
+
+```js
+const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
+
+http.createServer(async (req, res) => {
+  const handled = await handler(req, res);
+  if (handled === false) {
+    res.writeHead(404);
+    res.end('Not found');
+  }
+}).listen(3000);
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/node-http.html](https://addocodes.github.io/webauthn-passkey/backend/node-http.html)
+
+### Next.js (App Router)
+
+Route handlers + Hono adapter. Works on Node and Edge runtimes.
+
+```js
+// app/api/webauthn/[...slug]/route.js
+import { Hono } from 'hono';
+import { handle } from 'hono/vercel';
+import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
+
+const app = new Hono();
+const wa = new WebAuthn({ /* ... */ });
+new HonoAdapter(wa).mount(app, '/api/webauthn');
+
+export const GET = handle(app);
+export const POST = handle(app);
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/nextjs.html](https://addocodes.github.io/webauthn-passkey/backend/nextjs.html)
+
+### Nuxt 3
+
+Nitro server routes + Node adapter. File-based routing.
+
+```js
+// server/api/webauthn/[...].js
+import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
+
+const handler = new NodeAdapter(wa, { basePath: '/api/webauthn' }).handler();
+
+export default defineEventHandler((event) =>
+  handler(event.node.req, event.node.res)
+);
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/nuxt.html](https://addocodes.github.io/webauthn-passkey/backend/nuxt.html)
+
+### Cloudflare Workers
+
+Edge runtime with D1 or KV storage. Global low-latency auth.
+
+```js
+export default {
+  async fetch(req, env) {
+    const app = new Hono();
+    const wa = new WebAuthn({
+      rpName: 'Liora Addo',
+      rpId: 'example.com',
+      origin: 'https://example.com',
+      storage: new D1Storage(env.DB),
+    });
+    new HonoAdapter(wa).mount(app, '/api');
+    return app.fetch(req);
+  },
+};
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/cloudflare-workers.html](https://addocodes.github.io/webauthn-passkey/backend/cloudflare-workers.html)
+
+### AWS Lambda
+
+Serverless functions with API Gateway or Function URLs.
+
+```js
+const { Hono } = require('hono');
+const { handle } = require('hono/aws-lambda');
+const { WebAuthn, HonoAdapter } = require('webauthn-passkey');
+
+const app = new Hono();
+new HonoAdapter(wa).mount(app, '/api');
+exports.handler = handle(app);
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/aws-lambda.html](https://addocodes.github.io/webauthn-passkey/backend/aws-lambda.html)
+
+### Deno
+
+Native TypeScript, secure by default. Works via `npm:` imports.
+
+```ts
+import { Hono } from 'npm:hono';
+import { WebAuthn, MemoryStorage, HonoAdapter } from 'npm:webauthn-passkey';
+
+const app = new Hono();
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:8000',
+  storage: new MemoryStorage(),
+});
+
+new HonoAdapter(wa).mount(app, '/api');
+Deno.serve({ port: 8000 }, app.fetch);
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/deno.html](https://addocodes.github.io/webauthn-passkey/backend/deno.html)
+
+### Bun
+
+All-in-one JS runtime. Drop-in Node compatibility.
+
+```js
+import { Hono } from 'hono';
+import { WebAuthn, MemoryStorage, HonoAdapter } from 'webauthn-passkey';
+
+const app = new Hono();
+const wa = new WebAuthn({ /* ... */ });
+new HonoAdapter(wa).mount(app, '/api');
+
+export default {
+  port: 3000,
+  fetch: app.fetch,
+};
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/backend/bun.html](https://addocodes.github.io/webauthn-passkey/backend/bun.html)
+
+---
+
+## Frontend integrations
+
+`WebAuthnClient` has zero framework imports. It uses only `fetch`, `atob`/`btoa`, and `navigator.credentials`.
+
+### Vanilla JS (no bundler)
+
+Load the UMD build from your own server (served from `node_modules`):
+
+```html
+<!-- public/index.html -->
+<script src="/vendor/webauthn-passkey/frontend.umd.js"></script>
+<script src="app.js"></script>
+```
+
+```js
+// public/app.js
+const auth = new WebAuthnPasskey.WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) => `/api/register/options?username=${u}`,
+    registerVerify: () => '/api/register/verify',
+    loginOptions: (u) => `/api/login/options?username=${u}`,
+    loginVerify: () => '/api/login/verify',
+  },
+});
+
+await auth.register('liora', 'Liora Addo');
+await auth.login('liora');
+```
+
+Serve the UMD bundle from Express:
+
+```js
+app.use(
+  '/vendor/webauthn-passkey',
+  express.static(path.join(__dirname, 'node_modules/webauthn-passkey/dist'))
+);
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/vanilla.html](https://addocodes.github.io/webauthn-passkey/frontend/vanilla.html)
+
+### Vanilla JS with a bundler
+
+Use ESM imports:
+
+```js
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+import './style.css';
+
+const auth = new WebAuthnClient({
+  endpoints: { /* ... */ },
+});
+
+await auth.register('liora', 'Liora Addo');
+```
+
+Vite config to proxy `/api` during dev:
+
+```js
+// vite.config.js
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  server: {
+    proxy: {
+      '/api': 'http://localhost:5000',
+    },
+  },
+});
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/bundler.html](https://addocodes.github.io/webauthn-passkey/frontend/bundler.html)
+
+### React
+
+Idiomatic hook pattern with `useMemo` and `useCallback`:
+
+```jsx
+import { useMemo, useState, useCallback } from 'react';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+export function usePasskey() {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  const client = useMemo(() => new WebAuthnClient({
+    endpoints: {
+      registerOptions: (u) => `/api/register/options?username=${u}`,
+      registerVerify: () => '/api/register/verify',
+      loginOptions: (u) => `/api/login/options?username=${u}`,
+      loginVerify: () => '/api/login/verify',
+    },
+  }), []);
+
+  const register = useCallback(async (username, displayName = 'Liora Addo') => {
+    setLoading(true);
+    setError(null);
+    try {
+      return await client.register(username, displayName);
+    } catch (e) {
+      setError(e.message);
+      throw e;
+    } finally {
+      setLoading(false);
+    }
+  }, [client]);
+
+  return { register, loading, error };
+}
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/react.html](https://addocodes.github.io/webauthn-passkey/frontend/react.html)
+
+### Vue 3
+
+Composition API with `<script setup>`:
+
+```vue
+<script setup>
+import { ref } from 'vue';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const auth = new WebAuthnClient({
+  endpoints: { /* ... */ },
+});
+
+const username = ref('liora');
+const status = ref('');
+
+async function register() {
+  try {
+    await auth.register(username.value, 'Liora Addo');
+    status.value = `Passkey created for "${username.value}".`;
+  } catch (e) {
+    status.value = e.name === 'NotAllowedError'
+      ? 'Cancelled.'
+      : `Failed: ${e.message}`;
+  }
+}
+</script>
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/vue.html](https://addocodes.github.io/webauthn-passkey/frontend/vue.html)
+
+### Svelte / SvelteKit
+
+Reactive stores pattern:
+
+```js
+// src/lib/passkey.js
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const client = new WebAuthnClient({
+  endpoints: { /* ... */ },
+});
+
+export const auth = {
+  login: (username) => client.login(username),
+  register: (username, displayName = 'Liora Addo') =>
+    client.register(username, displayName),
+};
+```
+
+```svelte
+<!-- src/routes/login/+page.svelte -->
+<script>
+  import { auth } from '$lib/passkey';
+  let username = 'liora';
+  let status = '';
+
+  async function handleLogin() {
+    try {
+      await auth.login(username);
+      status = 'Welcome back, Liora Addo!';
+    } catch (e) {
+      status = e.name === 'NotAllowedError'
+        ? 'Cancelled.'
+        : `Failed: ${e.message}`;
+    }
+  }
+</script>
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/svelte.html](https://addocodes.github.io/webauthn-passkey/frontend/svelte.html)
+
+### Angular
+
+Injectable service with signals:
+
+```typescript
+import { Injectable, signal } from '@angular/core';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+@Injectable({ providedIn: 'root' })
+export class PasskeyService {
+  private client = new WebAuthnClient({
+    endpoints: { /* ... */ },
+  });
+
+  loading = signal(false);
+  error = signal<string | null>(null);
+
+  async register(username: string, displayName = 'Liora Addo') {
+    this.loading.set(true);
+    try {
+      return await this.client.register(username, displayName);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  async login(username: string) {
+    this.loading.set(true);
+    try {
+      return await this.client.login(username);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+}
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/angular.html](https://addocodes.github.io/webauthn-passkey/frontend/angular.html)
+
+### SolidJS
+
+Fine-grained reactivity with `createSignal`:
+
+```jsx
+import { createSignal } from 'solid-js';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const client = new WebAuthnClient({
+  endpoints: { /* ... */ },
+});
+
+export function usePasskey() {
+  const [loading, setLoading] = createSignal(false);
+
+  async function register(username, displayName = 'Liora Addo') {
+    setLoading(true);
+    try {
+      return await client.register(username, displayName);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return { register, loading };
+}
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/solid.html](https://addocodes.github.io/webauthn-passkey/frontend/solid.html)
+
+### Preact
+
+Same as React, import from `preact/hooks`:
+
+```jsx
+import { useMemo } from 'preact/hooks';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const client = new WebAuthnClient({
+  endpoints: { /* ... */ },
+});
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/preact.html](https://addocodes.github.io/webauthn-passkey/frontend/preact.html)
+
+### Qwik
+
+Resumable framework. Use `onClick$` or `useVisibleTask$`:
+
+```jsx
+import { component$, useSignal, $ } from '@builder.io/qwik';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+export const Login = component$(() => {
+  const username = useSignal('liora');
+  const client = new WebAuthnClient({
+    endpoints: { /* ... */ },
+  });
+
+  const handleLogin = $(async () => {
+    await client.login(username.value);
+  });
+
+  return <button onClick$={handleLogin}>Sign In</button>;
+});
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/qwik.html](https://addocodes.github.io/webauthn-passkey/frontend/qwik.html)
+
+### Astro
+
+Islands architecture. Works with any UI framework inside:
+
+```html
+<!-- src/components/Login.astro -->
+<div class="login-card">
+  <input id="username" type="text" value="liora" />
+  <button id="login-btn">Sign In</button>
+</div>
+
+<script>
+  import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+  const client = new WebAuthnClient({
+    endpoints: { /* ... */ },
+  });
+
+  document.getElementById('login-btn').addEventListener('click', async () => {
+    const username = document.getElementById('username').value;
+    await client.login(username);
+  });
+</script>
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/astro.html](https://addocodes.github.io/webauthn-passkey/frontend/astro.html)
+
+### Next.js
+
+Client components with `'use client'`:
+
+```jsx
+// app/components/LoginButton.jsx
+'use client';
+
+import { useState } from 'react';
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+export default function LoginButton() {
+  const [username, setUsername] = useState('liora');
+  const [client] = useState(() => new WebAuthnClient({
+    endpoints: { /* ... */ },
+  }));
+
+  async function handleLogin() {
+    await client.login(username);
+  }
+
+  return (
+    <div>
+      <input value={username} onChange={(e) => setUsername(e.target.value)} />
+      <button onClick={handleLogin}>Sign In</button>
+    </div>
+  );
+}
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/nextjs.html](https://addocodes.github.io/webauthn-passkey/frontend/nextjs.html)
+
+### Nuxt 3
+
+Auto-imported composables:
+
+```js
+// composables/usePasskey.js
+import { WebAuthnClient } from 'webauthn-passkey/frontend';
+
+const client = new WebAuthnClient({
+  endpoints: { /* ... */ },
+});
+
+export function usePasskey() {
+  const loading = ref(false);
+
+  async function register(username, displayName = 'Liora Addo') {
+    loading.value = true;
+    try {
+      return await client.register(username, displayName);
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  return { register, loading };
+}
+```
+
+Full guide: [https://addocodes.github.io/webauthn-passkey/frontend/nuxt.html](https://addocodes.github.io/webauthn-passkey/frontend/nuxt.html)
+
+---
+
+## Algorithm support
+
+All four WebAuthn algorithm families are supported end-to-end — advertisement in `pubKeyCredParams`, COSE key parsing, `KeyObject` conversion, and signature verification.
+
+| Algorithm | COSE alg | Status | Used by |
+|---|---|---|---|
+| ES256 (P-256 ECDSA + SHA-256) | `-7` | Supported (default) | Nearly all authenticators (Touch ID, Windows Hello, security keys) |
+| RS256 (RSA PKCS#1 v1.5 + SHA-256) | `-257` | Supported | Windows Hello fallback, some TPM 2.0 chips, legacy security keys |
+| ES384 (P-384 ECDSA + SHA-384) | `-35` | Supported | Higher-security authenticators, some enterprise HSM-backed devices |
+| EdDSA (Ed25519) | `-8` | Supported | Modern authenticators, fast verification, small signatures |
+
+All four algorithms are advertised in `pubKeyCredParams` during registration:
+
+```js
+pubKeyCredParams: [
+  { type: 'public-key', alg: -7 },    // ES256
+  { type: 'public-key', alg: -257 },  // RS256
+  { type: 'public-key', alg: -35 },   // ES384
+  { type: 'public-key', alg: -8 },    // EdDSA
+]
+```
+
+The browser and authenticator pick the first algorithm they both support, which maximises compatibility across all platforms. There is no configuration needed — you get the full matrix automatically.
+
+**How the algorithm gets chosen**
+
+The browser negotiates: it walks your `pubKeyCredParams` list in order, then asks the authenticator which algorithms it supports. The authenticator picks the most preferred algorithm it can handle. For example:
+
+- A modern YubiKey supports ES256 and EdDSA → picks ES256 (first in our list)
+- A Windows Hello TPM that only supports RS256 → picks RS256
+- A security key that only supports ES256 → picks ES256
+
+No library configuration changes required — the same code path handles all four algorithms transparently on both registration and login.
+
+**How signature verification works**
+
+`Core.verifySignature()` auto-detects the algorithm from the stored public key, then uses the correct hash function and signature encoding:
+
+| Key type | Hash | Signature encoding | WebAuthn algorithm |
+|---|---|---|---|
+| EC P-256 | SHA-256 | DER (ECDSA) | ES256 |
+| EC P-384 | SHA-384 | DER (ECDSA) | ES384 |
+| RSA | SHA-256 | PKCS#1 v1.5 | RS256 |
+| Ed25519 | none | raw | EdDSA |
+
+No configuration needed — the correct verification path is chosen automatically.
 
 ---
 
 ## Architecture
 
 ```
-┌────────────────────────────────────────────────────────┐
-│  Frontend (browser)                                    │
-│    WebAuthnClient (instance)                           │
-│      · Base64Url (static)                              │
-└──────────────┬─────────────────────────────────────────┘
-               │ HTTP JSON  { challengeKey, response, username }
-┌──────────────▼─────────────────────────────────────────┐
-│  Adapter (abstract)                                    │
-│    ExpressAdapter · FastifyAdapter · KoaAdapter        │
-│    HonoAdapter · NodeAdapter                           │
-│      · translate req/res ↔ plain objects               │
-└──────────────┬─────────────────────────────────────────┘
-               │
-┌──────────────▼─────────────────────────────────────────┐
-│  WebAuthn (instance) — orchestrator                    │
-│    ChallengeManager (instance)                         │
-│    StorageAdapter (abstract) → MemoryStorage, etc.     │
-│                                                        │
-│    Uses:                                               │
-│      Core (static façade)                              │
-│        · base64url · cbor · cose · AuthData            │
-│        · randomChallenge · sha256 · verifySignature    │
-│        · verifyClientData · parseAttestation           │
-│      WebAuthnError (typed errors)                      │
-└────────────────────────────────────────────────────────┘
++----------------------------------------------------------+
+|  Frontend (browser)                                      |
+|    WebAuthnClient (instance)                             |
+|      - Base64Url (static)                                |
++------------------+---------------------------------------+
+                   | HTTP JSON  { challengeKey, response, username }
++------------------v---------------------------------------+
+|  Adapter (abstract)                                      |
+|    ExpressAdapter - FastifyAdapter - KoaAdapter          |
+|    HonoAdapter - NodeAdapter                             |
+|      - translate req/res <-> plain objects               |
++------------------+---------------------------------------+
+                   |
++------------------v---------------------------------------+
+|  WebAuthn (instance) — orchestrator                      |
+|    ChallengeManager (instance)                           |
+|    StorageAdapter (abstract) -> MemoryStorage, etc.      |
+|                                                          |
+|    Uses:                                                 |
+|      Core (static facade)                                |
+|        - base64url - cbor - cose - AuthData              |
+|        - randomChallenge - sha256 - sha384               |
+|        - verifySignature (ES256/ES384/RS256/EdDSA)       |
+|        - verifyClientData - parseAttestation             |
+|      WebAuthnError (typed errors)                        |
++----------------------------------------------------------+
 ```
 
-**Design principle:** the core (`WebAuthn`) never touches HTTP. Adapters translate. This is why every framework works and why your custom framework can too.
+Design principle: the core (`WebAuthn`) never touches HTTP. Adapters translate. This is why every framework works and why your custom framework can too.
 
 ---
 
-## API Reference
+## API reference
 
-### `WebAuthn` (backend orchestrator)
+### `WebAuthn` (backend)
 
 ```js
 const { WebAuthn } = require('webauthn-passkey');
 
 const wa = new WebAuthn({
-  rpName: 'My App',                    // Human-readable RP name
-  rpId: 'example.com',                 // RP ID (domain, no protocol)
-  origin: 'https://example.com',       // Full origin or array
+  rpName: 'Liora Addo',                // Human-readable RP name
+  rpId: 'example.com',                 // Registrable domain (no port, no protocol)
+  origin: 'https://example.com',       // Exact origin or array
   storage: new MemoryStorage(),        // Storage adapter
   challengeTimeout: 60000,             // Optional, default 60s
 });
 ```
 
-#### `wa.generateRegistrationOptions({ username, displayName, userId })`
+Methods:
 
-Returns:
+- `wa.generateRegistrationOptions({ username, displayName, userId })` — returns `{ challengeKey, publicKey }`
+- `wa.verifyRegistration({ challengeKey, response, username })` — returns `{ verified: true, username }`
+- `wa.generateLoginOptions({ username })` — returns `{ challengeKey, publicKey }`
+- `wa.verifyLogin({ challengeKey, response, username })` — returns `{ verified: true, username }`
 
-```js
-{
-  challengeKey: 'abc123...',           // echo this back to verify
-  publicKey: {
-    challenge: 'base64url...',
-    rp: { name: 'My App', id: 'example.com' },
-    user: { id: 'base64url...', name: 'Liora Addo', displayName: 'Liora Addo' },
-    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-    timeout: 60000,
-    attestation: 'none',
-    excludeCredentials: [...],
-    authenticatorSelection: {
-      residentKey: 'preferred',
-      userVerification: 'preferred',
-    },
-  },
-}
-```
-
-#### `wa.verifyRegistration({ challengeKey, response, username })`
-
-Returns `{ verified: true, username: 'Liora Addo' }` on success, or throws `WebAuthnError`.
-
-#### `wa.generateLoginOptions({ username })`
-
-Returns:
-
-```js
-{
-  challengeKey: 'xyz789...',
-  publicKey: {
-    challenge: 'base64url...',
-    rpId: 'example.com',
-    timeout: 60000,
-    userVerification: 'preferred',
-    allowCredentials: [{ type: 'public-key', id: 'base64url...' }],
-  },
-}
-```
-
-#### `wa.verifyLogin({ challengeKey, response, username })`
-
-Returns `{ verified: true, username: 'Liora Addo' }` or throws.
-
----
+Full backend API reference: [https://addocodes.github.io/webauthn-passkey/reference/backend-api.html](https://addocodes.github.io/webauthn-passkey/reference/backend-api.html)
 
 ### `WebAuthnClient` (frontend)
 
@@ -384,49 +965,31 @@ Returns `{ verified: true, username: 'Liora Addo' }` or throws.
 import { WebAuthnClient } from 'webauthn-passkey/frontend';
 
 const auth = new WebAuthnClient({
-  endpoints: { registerOptions, registerVerify, loginOptions, loginVerify },
-  transport: customTransport,   // optional
-});
-```
-
-#### `auth.register(username, displayName?)`
-
-Returns `Promise<{ verified: true, username: string }>`.
-
-#### `auth.login(username)`
-
-Returns `Promise<{ verified: true, username: string }>`.
-
-#### Static helpers
-
-```js
-WebAuthnClient.prepareRegistration(pk);          // base64url → ArrayBuffer
-WebAuthnClient.prepareLogin(pk);
-WebAuthnClient.serializeRegistration(cred);      // ArrayBuffer → base64url
-WebAuthnClient.serializeLogin(cred);
-```
-
-#### Custom transport
-
-```js
-const auth = new WebAuthnClient({
-  endpoints: { /* ... */ },
-  transport: async (url, init) => {
-    const res = await fetch(url, {
-      ...init,
-      credentials: 'include',          // send cookies
-      headers: { ...init?.headers, 'X-CSRF': getCsrfToken() },
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error);
-    return data;
+  endpoints: {
+    registerOptions: (u) => `/api/register/options?username=${u}`,
+    registerVerify: () => '/api/register/verify',
+    loginOptions: (u) => `/api/login/options?username=${u}`,
+    loginVerify: () => '/api/login/verify',
   },
+  transport: undefined,   // optional custom fetch wrapper
 });
 ```
 
----
+Methods:
 
-### `Core` (static façade)
+- `auth.register(username, displayName?)` — returns `Promise<{ verified: true, username }>`
+- `auth.login(username)` — returns `Promise<{ verified: true, username }>`
+
+Static helpers:
+
+- `WebAuthnClient.prepareRegistration(pk)` — base64url to ArrayBuffer
+- `WebAuthnClient.prepareLogin(pk)`
+- `WebAuthnClient.serializeRegistration(cred)` — ArrayBuffer to base64url
+- `WebAuthnClient.serializeLogin(cred)`
+
+Full frontend API reference: [https://addocodes.github.io/webauthn-passkey/reference/frontend-api.html](https://addocodes.github.io/webauthn-passkey/reference/frontend-api.html)
+
+### `Core` (static facade)
 
 Low-level access to every primitive:
 
@@ -434,78 +997,54 @@ Low-level access to every primitive:
 const { Core } = require('webauthn-passkey');
 
 // Base64url
-Core.base64url.encode(buf);          // → string
-Core.base64url.decode(str);          // → Buffer
+Core.base64url.encode(buf);          // -> string
+Core.base64url.decode(str);          // -> Buffer
 
 // CBOR
-Core.cbor.decode(buf);               // → plain object
+Core.cbor.decode(buf);               // -> plain object
 
-// COSE → Node KeyObject
+// COSE -> Node KeyObject (all four algorithms)
 Core.cose.toPublicKey(coseKey);
+// ES256 -> EC P-256 KeyObject
+// ES384 -> EC P-384 KeyObject
+// RS256 -> RSA KeyObject
+// EdDSA -> Ed25519 KeyObject
+
+// Algorithm detection
+Core.cose.algorithmFromKey(coseKey);
+// -> { alg: -7, name: 'ES256', hash: 'sha256', type: 'ec', ... }
 
 // AuthData parser
 const ad = new Core.AuthData(buf);
-ad.verifyRpId('example.com');        // → boolean
+ad.verifyRpId('example.com');        // -> boolean
 
 // Helpers
-Core.randomChallenge();              // → base64url string
-Core.sha256(data);                   // → Buffer
-Core.verifySignature(pub, sig, data); // → boolean
+Core.randomChallenge();              // -> base64url string
+Core.sha256(data);                   // -> 32-byte Buffer
+Core.sha384(data);                   // -> 48-byte Buffer
+Core.verifySignature(pub, sig, data); // -> boolean (auto-detects algorithm)
 Core.verifyClientData(b64, { challenge, type, origins });
-Core.parseAttestation(b64);          // → { attObj, authData }
+Core.parseAttestation(b64);          // -> { attObj, authData }
 ```
 
----
+Full Core module reference: [https://addocodes.github.io/webauthn-passkey/reference/core-module.html](https://addocodes.github.io/webauthn-passkey/reference/core-module.html)
 
 ### `StorageAdapter`
 
-Abstract base class. Implement 5 methods:
+Abstract base class. Implement 6 async methods:
 
 ```js
 class MyStorage extends StorageAdapter {
-  async getUserByUsername(username)      { /* → user | null */ }
+  async getUserByUsername(username)      { /* -> user | null */ }
+  async saveUser({ id, username })       { /* -> user */ }
   async saveCredential(payload)          { /* persist */ }
   async updateCredentialCounter(u, id, n) { /* update */ }
   async saveChallenge(key, data)         { /* persist */ }
-  async consumeChallenge(key)            { /* → data | null */ }
+  async consumeChallenge(key)            { /* -> data | null */ }
 }
 ```
 
-Data shapes:
-
-```js
-// user
-{
-  id: Buffer,                      // 16 random bytes
-  username: 'Liora Addo',
-  credentials: [
-    { id: Buffer, publicKey: Buffer, counter: number }
-  ]
-}
-
-// challenge
-{
-  challenge: 'base64url',
-  username: 'Liora Addo',
-  type: 'register' | 'login',
-  expiresAt: 1234567890
-}
-```
-
----
-
-### `ChallengeManager`
-
-```js
-const { ChallengeManager } = require('webauthn-passkey');
-
-const cm = new ChallengeManager({ storage, timeout: 60000 });
-
-const { key, challenge } = await cm.issue({ username: 'Liora Addo', type: 'register' });
-const data = await cm.consume(key, 'register');
-```
-
----
+Full storage reference: [https://addocodes.github.io/webauthn-passkey/reference/storage.html](https://addocodes.github.io/webauthn-passkey/reference/storage.html)
 
 ### `WebAuthnError`
 
@@ -522,106 +1061,42 @@ try {
 }
 ```
 
-**Available codes:**
+Available codes:
 
-| Code | Meaning |
-|---|---|
-| `CHALLENGE_MISMATCH` | clientDataJSON challenge doesn't match |
-| `CHALLENGE_EXPIRED` | challenge missing or timed out |
-| `ORIGIN_MISMATCH` | clientDataJSON origin not in allowed list |
-| `RPID_MISMATCH` | authenticatorData rpIdHash doesn't match |
-| `INVALID_SIGNATURE` | ECDSA signature verification failed |
-| `UNKNOWN_CREDENTIAL` | credential ID not found for user |
-| `USER_NOT_FOUND` | user has no registered passkeys |
-| `COUNTER_REGRESSION` | signCount decreased — likely cloned authenticator |
-| `MALFORMED` | generic parse error |
+| Code | HTTP | Meaning |
+|---|---|---|
+| `CHALLENGE_MISMATCH` | 400 | clientDataJSON challenge doesn't match |
+| `CHALLENGE_EXPIRED` | 400 | challenge missing or timed out |
+| `ORIGIN_MISMATCH` | 400 | clientDataJSON origin not in allowed list |
+| `RPID_MISMATCH` | 400 | authenticatorData rpIdHash doesn't match |
+| `INVALID_SIGNATURE` | 400 | signature verification failed (ES256/ES384/RS256/EdDSA) |
+| `UNKNOWN_CREDENTIAL` | 400 | credential ID not found for user |
+| `USER_NOT_FOUND` | 404 | user has no registered passkeys |
+| `COUNTER_REGRESSION` | 400 | signCount decreased — likely cloned authenticator |
+| `MALFORMED` | 400 | generic parse error |
+| `UNSUPPORTED_ALGORITHM` | 400 | public key algorithm not supported |
 
----
-
-### Adapters
-
-All adapters extend `Adapter` and share `this.webauthn`.
-
-```js
-const {
-  Adapter,             // abstract base
-  ExpressAdapter,
-  FastifyAdapter,
-  KoaAdapter,
-  HonoAdapter,
-  NodeAdapter,
-} = require('webauthn-passkey');
-```
-
-#### `ExpressAdapter`
-
-```js
-app.use('/api', new ExpressAdapter(wa).router(express));
-```
-
-#### `FastifyAdapter`
-
-```js
-fastify.register((f) => new FastifyAdapter(wa).register(f), { prefix: '/api' });
-```
-
-#### `KoaAdapter`
-
-```js
-new KoaAdapter(wa).mount(router, '/api');
-```
-
-#### `HonoAdapter`
-
-```js
-new HonoAdapter(wa).mount(app, '/api');
-```
-
-#### `NodeAdapter`
-
-```js
-const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
-```
-
-#### Custom adapter
-
-```js
-const { Adapter } = require('webauthn-passkey');
-
-class MyFrameworkAdapter extends Adapter {
-  async registerOptions(req, res) {
-    const out = await this.webauthn.generateRegistrationOptions({
-      username: req.query.username,
-    });
-    res.send(out);
-  }
-  // ... 3 more
-}
-```
+Full error reference: [https://addocodes.github.io/webauthn-passkey/reference/errors.html](https://addocodes.github.io/webauthn-passkey/reference/errors.html)
 
 ---
 
-## Storage Backends
+## Storage backends
 
-### In-Memory (default)
+### In-memory (default)
 
 ```js
 const { MemoryStorage } = require('webauthn-passkey');
 const storage = new MemoryStorage();
 ```
 
-⚠️ **Development only.** Data is lost on restart. **Not** process-safe.
-
----
+Development only. Data is lost on restart. Not process-safe.
 
 ### PostgreSQL with Prisma
 
-**`prisma/schema.prisma`:**
-
 ```prisma
 model User {
-  id          Bytes    @id
-  username    String   @unique
+  id          Bytes        @id
+  username    String       @unique
   credentials Credential[]
 }
 
@@ -642,12 +1117,10 @@ model Challenge {
 }
 ```
 
-**`Storage/PrismaStorage.js`:**
-
 ```js
+// PrismaStorage.js
 const { StorageAdapter } = require('webauthn-passkey');
 const { PrismaClient } = require('@prisma/client');
-const crypto = require('crypto');
 
 class PrismaStorage extends StorageAdapter {
   constructor() {
@@ -662,20 +1135,14 @@ class PrismaStorage extends StorageAdapter {
     });
   }
 
+  async saveUser({ id, username }) {
+    return this.prisma.user.create({ data: { id, username } });
+  }
+
   async saveCredential({ username, credentialId, publicKey, counter }) {
-    let user = await this.prisma.user.findUnique({ where: { username } });
-    if (!user) {
-      user = await this.prisma.user.create({
-        data: { id: crypto.randomBytes(16), username },
-      });
-    }
+    const user = await this.prisma.user.findUnique({ where: { username } });
     await this.prisma.credential.create({
-      data: {
-        id: credentialId,
-        userId: user.id,
-        publicKey,
-        counter,
-      },
+      data: { id: credentialId, userId: user.id, publicKey, counter },
     });
   }
 
@@ -702,879 +1169,182 @@ class PrismaStorage extends StorageAdapter {
     return { ...ch, expiresAt: Number(ch.expiresAt) };
   }
 }
-
-module.exports = { PrismaStorage };
 ```
 
-**Usage:**
+Usage:
 
 ```js
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'example.com',
   origin: 'https://example.com',
   storage: new PrismaStorage(),
 });
 ```
 
----
-
 ### Redis
 
-```js
-const { StorageAdapter } = require('webauthn-passkey');
-const { createClient } = require('redis');
-const crypto = require('crypto');
-
-class RedisStorage extends StorageAdapter {
-  constructor(client) {
-    super();
-    this.redis = client;
-  }
-
-  async getUserByUsername(username) {
-    const raw = await this.redis.get(`user:${username}`);
-    if (!raw) return null;
-    const u = JSON.parse(raw);
-    return {
-      id: Buffer.from(u.id, 'hex'),
-      username: u.username,
-      credentials: u.credentials.map((c) => ({
-        id: Buffer.from(c.id, 'hex'),
-        publicKey: Buffer.from(c.publicKey, 'hex'),
-        counter: c.counter,
-      })),
-    };
-  }
-
-  async saveCredential({ username, credentialId, publicKey, counter }) {
-    let user = await this.getUserByUsername(username);
-    if (!user) {
-      user = { id: crypto.randomBytes(16), username, credentials: [] };
-    }
-    user.credentials.push({ id: credentialId, publicKey, counter });
-    await this.redis.set(`user:${username}`, JSON.stringify({
-      id: user.id.toString('hex'),
-      username: user.username,
-      credentials: user.credentials.map((c) => ({
-        id: c.id.toString('hex'),
-        publicKey: c.publicKey.toString('hex'),
-        counter: c.counter,
-      })),
-    }));
-  }
-
-  async updateCredentialCounter(username, credentialId, counter) {
-    const user = await this.getUserByUsername(username);
-    if (!user) return;
-    const cred = user.credentials.find((c) => c.id.equals(credentialId));
-    if (!cred) return;
-    cred.counter = counter;
-    await this.redis.set(`user:${username}`, JSON.stringify({
-      id: user.id.toString('hex'),
-      username: user.username,
-      credentials: user.credentials.map((c) => ({
-        id: c.id.toString('hex'),
-        publicKey: c.publicKey.toString('hex'),
-        counter: c.counter,
-      })),
-    }));
-  }
-
-  async saveChallenge(key, data) {
-    const ttlMs = data.expiresAt - Date.now();
-    await this.redis.set(`challenge:${key}`, JSON.stringify(data), {
-      PX: Math.max(ttlMs, 1000),
-    });
-  }
-
-  async consumeChallenge(key) {
-    const raw = await this.redis.get(`challenge:${key}`);
-    if (!raw) return null;
-    await this.redis.del(`challenge:${key}`);
-    const data = JSON.parse(raw);
-    if (data.expiresAt < Date.now()) return null;
-    return data;
-  }
-}
-```
-
----
+Full Redis storage example: [https://addocodes.github.io/webauthn-passkey/reference/storage.html#redis](https://addocodes.github.io/webauthn-passkey/reference/storage.html#redis)
 
 ### MongoDB
 
-```js
-const { StorageAdapter } = require('webauthn-passkey');
-const crypto = require('crypto');
+Full MongoDB storage example: [https://addocodes.github.io/webauthn-passkey/reference/storage.html#mongo](https://addocodes.github.io/webauthn-passkey/reference/storage.html#mongo)
 
-class MongoStorage extends StorageAdapter {
-  constructor(db) {
-    super();
-    this.users = db.collection('users');
-    this.challenges = db.collection('challenges');
-    this.challenges.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-  }
+### SQLite
 
-  async getUserByUsername(username) {
-    return this.users.findOne({ username });
-  }
+Full SQLite storage example: [https://addocodes.github.io/webauthn-passkey/reference/storage.html#sqlite](https://addocodes.github.io/webauthn-passkey/reference/storage.html#sqlite)
 
-  async saveCredential({ username, credentialId, publicKey, counter }) {
-    await this.users.updateOne(
-      { username },
-      {
-        $setOnInsert: { id: crypto.randomBytes(16), username },
-        $push: { credentials: { id: credentialId, publicKey, counter } },
-      },
-      { upsert: true }
-    );
-  }
+### Cloudflare D1
 
-  async updateCredentialCounter(username, credentialId, counter) {
-    await this.users.updateOne(
-      { username, 'credentials.id': credentialId },
-      { $set: { 'credentials.$.counter': counter } }
-    );
-  }
+Full D1 storage example: [https://addocodes.github.io/webauthn-passkey/reference/storage.html#d1](https://addocodes.github.io/webauthn-passkey/reference/storage.html#d1)
 
-  async saveChallenge(key, data) {
-    await this.challenges.insertOne({
-      _id: key,
-      ...data,
-      expiresAt: new Date(data.expiresAt),
-    });
-  }
+### Custom adapter
 
-  async consumeChallenge(key) {
-    const doc = await this.challenges.findOneAndDelete({ _id: key });
-    if (!doc || doc.expiresAt.getTime() < Date.now()) return null;
-    return { ...doc, expiresAt: doc.expiresAt.getTime() };
-  }
-}
-```
+Any class extending `StorageAdapter` with the 6 methods works. See the [full storage guide](https://addocodes.github.io/webauthn-passkey/reference/storage.html) for a complete example.
 
 ---
 
-### Cloudflare D1 / KV
+## Project layout
 
-```js
-const { StorageAdapter } = require('webauthn-passkey');
-const crypto = require('crypto');
+Canonical layout for two variants — with and without a bundler — that share the same backend.
 
-class D1Storage extends StorageAdapter {
-  constructor(db) {
-    super();
-    this.db = db;
-  }
+### No bundler (vanilla)
 
-  async getUserByUsername(username) {
-    const user = await this.db
-      .prepare('SELECT * FROM users WHERE username = ?')
-      .bind(username)
-      .first();
-    if (!user) return null;
-    const creds = await this.db
-      .prepare('SELECT * FROM credentials WHERE userId = ?')
-      .bind(user.id)
-      .all();
-    return {
-      id: new Uint8Array(user.id),
-      username: user.username,
-      credentials: creds.results.map((c) => ({
-        id: new Uint8Array(c.id),
-        publicKey: new Uint8Array(c.publicKey),
-        counter: c.counter,
-      })),
-    };
-  }
-
-  // ... implement remaining 4 methods
-}
 ```
+passkey-demo/
+├── node_modules/
+├── public/
+│   ├── app.js                 # frontend logic
+│   ├── index.html             # UI
+│   └── style.css              # styles
+├── package.json
+├── package-lock.json
+└── server.js                  # express + webauthn-passkey
+```
+
+### With a bundler (Vite/Webpack)
+
+```
+passkey-demo/
+├── src/
+│   ├── main.js                # imports WebAuthnClient
+│   ├── index.html             # entry HTML
+│   └── style.css
+├── dist/                      # build output
+├── node_modules/
+├── package.json
+├── package-lock.json
+├── server.js
+└── vite.config.js
+```
+
+Full project layout guide: [https://addocodes.github.io/webauthn-passkey/project-layout.html](https://addocodes.github.io/webauthn-passkey/project-layout.html)
 
 ---
 
-## Frontend Integration
+## Security
 
-### Vanilla JavaScript
+### What this library protects against
 
-```html
-<script src="https://unpkg.com/webauthn-passkey/dist/frontend.umd.js"></script>
-<script>
-  const auth = new WebAuthnPasskey.WebAuthnClient({
-    endpoints: {
-      registerOptions: (u) => `/api/register/options?username=${u}`,
-      registerVerify: () => '/api/register/verify',
-      loginOptions: (u) => `/api/login/options?username=${u}`,
-      loginVerify: () => '/api/login/verify',
-    },
-  });
+| Threat | How it's stopped |
+|---|---|
+| Replay attacks | Challenges are 32 random bytes, single-use, time-limited |
+| Phishing | Browser binds credentials to the origin; server verifies origin |
+| MITM | Signatures cover `authData + sha256(clientDataJSON)` |
+| Origin spoofing | `clientDataJSON.origin` is strictly checked |
+| rpId mismatch | `rpIdHash` checked against `sha256(rpId)` |
+| Cloned authenticators | Counter regression detection (when counters are non-zero) |
+| Server breach -> password dump | Only public keys are stored; no secrets to steal |
 
-  async function register() {
-    await auth.register('Liora Addo');
-    alert('Registered!');
-  }
-</script>
-```
+### Production checklist
 
----
+Transport:
 
-### React
+- Serve over HTTPS with valid certificate
+- HSTS: `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+- Secure cookies: `Secure; HttpOnly; SameSite=Lax`
 
-**`hooks/usePasskey.js`:**
+Configuration:
 
-```jsx
-import { useMemo, useState } from 'react';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
+- `rpId` is the registrable domain (e.g. `example.com`)
+- `origin` is an exact match (no trailing slash)
+- Use an array for dev + prod
+- `challengeTimeout` is 60s–120s
 
-export function usePasskey() {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+Storage:
 
-  const client = useMemo(() => new WebAuthnClient({
-    endpoints: {
-      registerOptions: (u) => `/api/register/options?username=${u}`,
-      registerVerify: () => '/api/register/verify',
-      loginOptions: (u) => `/api/login/options?username=${u}`,
-      loginVerify: () => '/api/login/verify',
-    },
-  }), []);
+- Use persistent storage (not `MemoryStorage`)
+- Store credential IDs and public keys as binary
+- Set TTL on challenges
+- Use transactions for challenge consumption
 
-  const register = async (username) => {
-    setLoading(true); setError(null);
-    try {
-      return await client.register(username);
-    } catch (e) {
-      setError(e.message);
-      throw e;
-    } finally { setLoading(false); }
-  };
+Sessions:
 
-  const login = async (username) => {
-    setLoading(true); setError(null);
-    try {
-      return await client.login(username);
-    } catch (e) {
-      setError(e.message);
-      throw e;
-    } finally { setLoading(false); }
-  };
+- Rotate session ID after successful login
+- Reasonable session lifetime (1h–24h)
+- `SameSite=Lax` or `Strict` cookies
 
-  return { register, login, loading, error };
-}
-```
+Rate limiting:
 
-**`components/Login.jsx`:**
+- Rate-limit all auth endpoints
+- Aggressive limits on `/login/verify`
 
-```jsx
-import { useState } from 'react';
-import { usePasskey } from '../hooks/usePasskey';
+Monitoring:
 
-export function Login() {
-  const [username, setUsername] = useState('Liora Addo');
-  const { login, register, loading, error } = usePasskey();
+- Log all `COUNTER_REGRESSION` events
+- Log origin/rpId mismatches
+- Alert on spikes in login failures
 
-  return (
-    <div>
-      <input value={username} onChange={(e) => setUsername(e.target.value)} />
-      <button onClick={() => register(username)} disabled={loading}>Register</button>
-      <button onClick={() => login(username)} disabled={loading}>Login</button>
-      {error && <p style={{ color: 'red' }}>{error}</p>}
-    </div>
-  );
-}
-```
-
----
-
-### Vue 3
-
-```vue
-<script setup>
-import { ref } from 'vue';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
-
-const username = ref('Liora Addo');
-const status = ref('');
-const auth = new WebAuthnClient({
-  endpoints: {
-    registerOptions: (u) => `/api/register/options?username=${u}`,
-    registerVerify: () => '/api/register/verify',
-    loginOptions: (u) => `/api/login/options?username=${u}`,
-    loginVerify: () => '/api/login/verify',
-  },
-});
-
-async function register() {
-  try {
-    await auth.register(username.value);
-    status.value = '✅ Registered';
-  } catch (e) {
-    status.value = '❌ ' + e.message;
-  }
-}
-
-async function login() {
-  try {
-    const r = await auth.login(username.value);
-    status.value = '✅ Welcome, ' + r.username;
-  } catch (e) {
-    status.value = '❌ ' + e.message;
-  }
-}
-</script>
-
-<template>
-  <input v-model="username" />
-  <button @click="register">Register</button>
-  <button @click="login">Login</button>
-  <p>{{ status }}</p>
-</template>
-```
-
----
-
-### Svelte / SvelteKit
-
-**`src/lib/passkey.js`:**
-
-```js
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
-
-export const auth = new WebAuthnClient({
-  endpoints: {
-    registerOptions: (u) => `/api/register/options?username=${u}`,
-    registerVerify: () => '/api/register/verify',
-    loginOptions: (u) => `/api/login/options?username=${u}`,
-    loginVerify: () => '/api/login/verify',
-  },
-});
-```
-
-**`src/routes/login/+page.svelte`:**
-
-```svelte
-<script>
-  import { auth } from '$lib/passkey';
-  let username = 'Liora Addo';
-  let status = '';
-
-  async function register() {
-    try {
-      await auth.register(username);
-      status = '✅ Registered';
-    } catch (e) {
-      status = '❌ ' + e.message;
-    }
-  }
-
-  async function login() {
-    try {
-      const r = await auth.login(username);
-      status = '✅ Welcome, ' + r.username;
-    } catch (e) {
-      status = '❌ ' + e.message;
-    }
-  }
-</script>
-
-<input bind:value={username} />
-<button on:click={register}>Register</button>
-<button on:click={login}>Login</button>
-<p>{status}</p>
-```
-
----
-
-### Angular
-
-**`services/passkey.service.ts`:**
-
-```typescript
-import { Injectable } from '@angular/core';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
-
-@Injectable({ providedIn: 'root' })
-export class PasskeyService {
-  private auth = new WebAuthnClient({
-    endpoints: {
-      registerOptions: (u: string) => `/api/register/options?username=${u}`,
-      registerVerify: () => '/api/register/verify',
-      loginOptions: (u: string) => `/api/login/options?username=${u}`,
-      loginVerify: () => '/api/login/verify',
-    },
-  });
-
-  register(username: string) { return this.auth.register(username); }
-  login(username: string) { return this.auth.login(username); }
-}
-```
-
-**`components/login.component.ts`:**
-
-```typescript
-import { Component } from '@angular/core';
-import { PasskeyService } from '../services/passkey.service';
-
-@Component({
-  selector: 'app-login',
-  template: `
-    <input [(ngModel)]="username" />
-    <button (click)="register()">Register</button>
-    <button (click)="login()">Login</button>
-    <p>{{ status }}</p>
-  `,
-})
-export class LoginComponent {
-  username = 'Liora Addo';
-  status = '';
-
-  constructor(private passkey: PasskeyService) {}
-
-  async register() {
-    try {
-      await this.passkey.register(this.username);
-      this.status = '✅ Registered';
-    } catch (e: any) { this.status = '❌ ' + e.message; }
-  }
-
-  async login() {
-    try {
-      const r = await this.passkey.login(this.username);
-      this.status = '✅ Welcome, ' + r.username;
-    } catch (e: any) { this.status = '❌ ' + e.message; }
-  }
-}
-```
-
----
-
-### SolidJS
-
-```jsx
-import { createSignal } from 'solid-js';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
-
-const auth = new WebAuthnClient({
-  endpoints: {
-    registerOptions: (u) => `/api/register/options?username=${u}`,
-    registerVerify: () => '/api/register/verify',
-    loginOptions: (u) => `/api/login/options?username=${u}`,
-    loginVerify: () => '/api/login/verify',
-  },
-});
-
-export function Login() {
-  const [username, setUsername] = createSignal('Liora Addo');
-  const [status, setStatus] = createSignal('');
-
-  const register = async () => {
-    try {
-      await auth.register(username());
-      setStatus('✅ Registered');
-    } catch (e) { setStatus('❌ ' + e.message); }
-  };
-
-  const login = async () => {
-    try {
-      const r = await auth.login(username());
-      setStatus('✅ Welcome, ' + r.username);
-    } catch (e) { setStatus('❌ ' + e.message); }
-  };
-
-  return (
-    <div>
-      <input value={username()} onInput={(e) => setUsername(e.currentTarget.value)} />
-      <button onClick={register}>Register</button>
-      <button onClick={login}>Login</button>
-      <p>{status()}</p>
-    </div>
-  );
-}
-```
-
----
-
-### Next.js
-
-**`app/api/[...webauthn]/route.js`** (App Router):
-
-```js
-import { WebAuthn, MemoryStorage, NodeAdapter } from 'webauthn-passkey';
-
-const wa = new WebAuthn({
-  rpName: 'My Next App',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),          // use Prisma/Redis in production
-});
-
-const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
-
-export async function GET(req) {
-  const res = await runHandler(req);
-  return res;
-}
-
-export async function POST(req) {
-  return runHandler(req);
-}
-
-async function runHandler(req) {
-  // Bridge Web Request → Node-like req/res
-  // Simplest: use a helper lib, or use the HonoAdapter with `hono/vercel`
-}
-```
-
-> **Recommendation:** for Next.js, use `HonoAdapter` with `hono/vercel` — cleaner than bridging the Node adapter.
-
----
-
-### Nuxt 3
-
-**`server/api/[...].js`:**
-
-```js
-import { WebAuthn, MemoryStorage, NodeAdapter } from 'webauthn-passkey';
-
-const wa = new WebAuthn({
-  rpName: 'My Nuxt App',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
-const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
-
-export default defineEventHandler(async (event) => {
-  return handler(event.node.req, event.node.res);
-});
-```
-
-**`composables/usePasskey.js`:**
-
-```js
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
-
-export function usePasskey() {
-  return new WebAuthnClient({
-    endpoints: {
-      registerOptions: (u) => `/api/register/options?username=${u}`,
-      registerVerify: () => '/api/register/verify',
-      loginOptions: (u) => `/api/login/options?username=${u}`,
-      loginVerify: () => '/api/login/verify',
-    },
-  });
-}
-```
-
----
-
-## Advanced Usage
-
-### Multiple Origins (dev + prod)
-
-```js
-const wa = new WebAuthn({
-  rpName: 'My App',
-  rpId: 'example.com',
-  origin: [
-    'http://localhost:3000',
-    'https://staging.example.com',
-    'https://example.com',
-  ],
-  storage,
-});
-```
-
----
-
-### Passkey-only mode (no username)
-
-Passkeys support discoverable credentials — users can log in without entering a username. To support this:
-
-```js
-// 1. Registration: force residentKey: 'required'
-//    (modify `generateRegistrationOptions` or subclass `WebAuthn`)
-class MyWebAuthn extends WebAuthn {
-  async generateRegistrationOptions(opts) {
-    const out = await super.generateRegistrationOptions(opts);
-    out.publicKey.authenticatorSelection.residentKey = 'required';
-    out.publicKey.authenticatorSelection.userVerification = 'required';
-    return out;
-  }
-
-  async generateLoginOptions({ username }) {
-    if (!username) {
-      // Empty allowCredentials → browser shows account picker
-      const { key, challenge } = await this.challenges.issue({ username: '', type: 'login' });
-      return {
-        challengeKey: key,
-        publicKey: { challenge, rpId: this.rpId, userVerification: 'required', allowCredentials: [] },
-      };
-    }
-    return super.generateLoginOptions({ username });
-  }
-}
-
-// 2. Login: userHandle comes back — extract it
-const authData = new Core.AuthData(Core.base64url.decode(response.response.authenticatorData));
-// `response.response.userHandle` carries the user.id
-```
-
----
-
-### Session Management
-
-`webauthn-passkey` **does not** manage sessions — by design. Hook it into your existing session system:
-
-```js
-// Express with express-session
-app.use(session({ secret: 'xxx', resave: false, saveUninitialized: false }));
-
-const adapter = new ExpressAdapter(wa);
-
-// Wrap loginVerify to create a session
-const originalLoginVerify = adapter.loginVerify.bind(adapter);
-adapter.loginVerify = async (req, res, next) => {
-  const originalJson = res.json.bind(res);
-  res.json = (data) => {
-    if (data.verified) {
-      req.session.user = { username: data.username };
-    }
-    return originalJson(data);
-  };
-  return originalLoginVerify(req, res, next);
-};
-
-app.use('/api', adapter.router(express));
-```
-
----
-
-### Custom Error Handling
-
-```js
-const { WebAuthnError } = require('webauthn-passkey');
-
-app.use((err, req, res, next) => {
-  if (err instanceof WebAuthnError) {
-    return res.status(err.statusCode).json({
-      error: err.message,
-      code: err.code,
-    });
-  }
-  next(err);
-});
-```
-
-**Frontend error handling:**
-
-```js
-try {
-  await auth.login('Liora Addo');
-} catch (e) {
-  if (e.name === 'NotAllowedError') {
-    // user cancelled or timed out
-    showToast('Cancelled');
-  } else if (e.message.includes('User not found')) {
-    showToast('No passkey registered');
-  } else {
-    showToast('Login failed: ' + e.message);
-  }
-}
-```
-
----
-
-### Low-level crypto access with `Core`
-
-```js
-const { Core } = require('webauthn-passkey');
-
-// Verify a signature manually
-const pubKey = Core.cose.toPublicKey(decodedCoseKey);
-const ok = Core.verifySignature(
-  pubKey.export({ format: 'der', type: 'spki' }),
-  signatureBuffer,
-  signedDataBuffer
-);
-
-// Parse an attestationObject
-const { authData } = Core.parseAttestation(b64AttestationObject);
-console.log(authData.credentialId);
-
-// Decode CBOR manually
-const obj = Core.cbor.decode(cborBuffer);
-```
-
----
-
-### Custom Storage Backend
-
-```js
-const { StorageAdapter } = require('webauthn-passkey');
-
-class SQLiteStorage extends StorageAdapter {
-  constructor(db) {
-    super();
-    this.db = db;
-  }
-
-  async getUserByUsername(username) {
-    const user = this.db.prepare('SELECT * FROM users WHERE username = ?').get(username);
-    if (!user) return null;
-    const creds = this.db.prepare('SELECT * FROM credentials WHERE user_id = ?').all(user.id);
-    return {
-      id: user.id,
-      username: user.username,
-      credentials: creds.map((c) => ({
-        id: c.id,
-        publicKey: c.public_key,
-        counter: c.counter,
-      })),
-    };
-  }
-
-  async saveCredential({ username, credentialId, publicKey, counter }) {
-    let user = this.db.prepare('SELECT * FROM users WHERE username = ?').get(username);
-    if (!user) {
-      const id = require('crypto').randomBytes(16);
-      this.db.prepare('INSERT INTO users (id, username) VALUES (?, ?)').run(id, username);
-      user = { id };
-    }
-    this.db.prepare(
-      'INSERT INTO credentials (id, user_id, public_key, counter) VALUES (?, ?, ?, ?)'
-    ).run(credentialId, user.id, publicKey, counter);
-  }
-
-  async updateCredentialCounter(username, credentialId, counter) {
-    this.db.prepare('UPDATE credentials SET counter = ? WHERE id = ?').run(counter, credentialId);
-  }
-
-  async saveChallenge(key, data) {
-    this.db.prepare(
-      'INSERT OR REPLACE INTO challenges (key, challenge, username, type, expires_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(key, data.challenge, data.username, data.type, data.expiresAt);
-  }
-
-  async consumeChallenge(key) {
-    const row = this.db.prepare('SELECT * FROM challenges WHERE key = ?').get(key);
-    if (!row) return null;
-    this.db.prepare('DELETE FROM challenges WHERE key = ?').run(key);
-    if (row.expires_at < Date.now()) return null;
-    return {
-      challenge: row.challenge,
-      username: row.username,
-      type: row.type,
-      expiresAt: row.expires_at,
-    };
-  }
-}
-```
-
----
-
-### Serverless / Edge Deployments
-
-**Cloudflare Workers:**
-
-```js
-import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
-import { Hono } from 'hono';
-import { D1Storage } from './D1Storage';
-
-export default {
-  async fetch(req, env) {
-    const app = new Hono();
-    const wa = new WebAuthn({
-      rpName: 'My App',
-      rpId: 'example.com',
-      origin: 'https://example.com',
-      storage: new D1Storage(env.DB),
-    });
-    new HonoAdapter(wa).mount(app);
-    return app.fetch(req);
-  },
-};
-```
-
-**Vercel (Node):**
-
-```js
-// api/[...webauthn].js
-const { WebAuthn, HonoAdapter } = require('webauthn-passkey');
-const { handle } = require('hono/vercel');
-const { Hono } = require('hono');
-
-const app = new Hono();
-const wa = new WebAuthn({ /* ... */ storage: /* Redis or Postgres */ });
-new HonoAdapter(wa).mount(app);
-
-module.exports = handle(app);
-```
-
-**AWS Lambda:**
-
-```js
-const { WebAuthn, NodeAdapter } = require('webauthn-passkey');
-
-const wa = new WebAuthn({ /* ... */ storage });
-const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
-
-exports.handler = async (event) => {
-  // bridge API Gateway event → req/res
-};
-```
-
----
-
-## Security Considerations
-
-✅ **What this library protects against:**
-
-- **Replay attacks** — challenges are single-use and time-limited
-- **Origin spoofing** — `clientDataJSON.origin` is strictly checked
-- **Phishing** — the browser ties credentials to the RP ID
-- **MITM** — signatures are verified end-to-end
-- **Cloned authenticators** — counter regression is detected
-
-⚠️ **Your responsibilities:**
-
-1. **Serve over HTTPS in production.** WebAuthn requires a secure context. `http://localhost` is the only allowed exception.
-2. **Set `rpId` correctly** — must be a registrable domain suffix of the origin (e.g., `example.com` for `https://app.example.com`).
-3. **Use persistent storage.** `MemoryStorage` is for development only.
-4. **Set strong challenges** — the library already uses 32 random bytes (43 base64url chars).
-5. **Rate-limit auth endpoints** — even passkeys can be DoS'd by flooding `/options` endpoints.
-6. **Monitor counter regressions** — log `COUNTER_REGRESSION` errors.
-7. **Set reasonable `challengeTimeout`** — default 60s is good.
-8. **Rotate sessions after login** — use your framework's built-in mechanism.
+Full security guide: [https://addocodes.github.io/webauthn-passkey/guides/security.html](https://addocodes.github.io/webauthn-passkey/guides/security.html)
 
 ---
 
 ## Testing
 
+### Running the library's tests
+
 ```bash
-npm test                   # unit tests
-npm run test:integration   # real HTTP server tests
-npm run test:all           # everything
-npm run coverage           # coverage report
+npm test                    # unit tests
+npm run test:integration    # real HTTP E2E
+npm run test:all            # everything
+npm run coverage            # coverage report
 ```
 
-The test suite includes:
+### Virtual authenticator (Playwright)
 
-- Real P-256 cryptographic fixtures
-- Full registration + login flows over HTTP
-- Every adapter tested with framework-like stubs
-- Every `WebAuthnError` code exercised
-- Frontend client with stubbed `navigator.credentials` + `fetch`
-- ~100 tests, zero external test dependencies
+Chrome and Edge expose a virtual authenticator via the DevTools Protocol:
+
+```js
+const { chromium } = require('playwright');
+
+const browser = await chromium.launch();
+const page = await browser.newPage();
+const client = await page.context().newCDPSession(page);
+
+await client.send('WebAuthn.enable');
+const { authenticatorId } = await client.send('WebAuthn.addVirtualAuthenticator', {
+  options: {
+    protocol: 'ctap2',
+    transport: 'internal',
+    hasResidentKey: true,
+    hasUserVerification: true,
+    isUserVerified: true,
+  },
+});
+
+await page.goto('http://localhost:3000');
+await page.fill('#username', 'liora');
+await page.click('#register-btn');
+await page.click('#login-btn');
+```
+
+Full testing guide: [https://addocodes.github.io/webauthn-passkey/guides/testing.html](https://addocodes.github.io/webauthn-passkey/guides/testing.html)
 
 ---
 
 ## TypeScript
 
-Full `.d.ts` declarations ship with the package.
+Full `.d.ts` declarations ship with the package. No `@types/*` needed.
 
 ```ts
 import {
@@ -1593,48 +1363,30 @@ import type {
 } from 'webauthn-passkey';
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'example.com',
   origin: 'https://example.com',
   storage: new MemoryStorage(),
 });
 
 const opts: RegistrationOptions = await wa.generateRegistrationOptions({
-  username: 'Liora Addo',
+  username: 'liora',
+  displayName: 'Liora Addo',
 });
 
 try {
   const result = await wa.verifyRegistration({
     challengeKey: opts.challengeKey,
     response,
-    username: 'Liora Addo',
+    username: 'liora',
   });
-  if (result.verified) {
-    console.log(result.username);
-  }
+  if (result.verified) console.log(result.username);
 } catch (err) {
-  if (err instanceof WebAuthnError) {
-    console.log(err.code);
-  }
+  if (err instanceof WebAuthnError) console.log(err.code);
 }
 ```
 
-**Frontend:**
-
-```ts
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
-
-const client = new WebAuthnClient({
-  endpoints: {
-    registerOptions: (u: string) => `/api/register/options?username=${u}`,
-    registerVerify: () => '/api/register/verify',
-    loginOptions: (u: string) => `/api/login/options?username=${u}`,
-    loginVerify: () => '/api/login/verify',
-  },
-});
-
-const result: { verified: true; username: string } = await client.login('Liora Addo');
-```
+Full TypeScript guide: [https://addocodes.github.io/webauthn-passkey/guides/typescript.html](https://addocodes.github.io/webauthn-passkey/guides/typescript.html)
 
 ---
 
@@ -1649,6 +1401,8 @@ const result: { verified: true; username: string } = await client.login('Liora A
 | `dist/frontend.esm.js` | ESM | ~3 KB | Bundlers (Webpack, Vite, Rollup) |
 | `dist/frontend.umd.js` | UMD | ~3 KB minified | `<script src="...">` |
 
+Unpacked size: ~40 KB. Gzipped: ~9 KB.
+
 All builds include TypeScript declarations.
 
 ---
@@ -1657,118 +1411,130 @@ All builds include TypeScript declarations.
 
 | Feature | `webauthn-passkey` | `@simplewebauthn` | `fido2-lib` | `@passwordless-id/webauthn` |
 |---|---|---|---|---|
-| **Zero runtime deps** | ✅ | ❌ | ❌ | ❌ |
-| **Class-based** | ✅ | ❌ | ✅ | ❌ |
-| **Backend-agnostic** | ✅ | ⚠️ | ❌ | ⚠️ |
-| **Frontend-agnostic** | ✅ | ✅ | ❌ | ⚠️ |
-| **HTTP adapters built-in** | ✅ | ❌ | ❌ | ❌ |
-| **Storage adapter pattern** | ✅ | ⚠️ | ❌ | ❌ |
-| **CJS + ESM + UMD** | ✅ | ⚠️ | ❌ | ❌ |
-| **Serverless-ready** | ✅ | ✅ | ⚠️ | ⚠️ |
-| **Counter regression check** | ✅ | ✅ | ✅ | ⚠️ |
-| **Attestation verification** | 🔜 | ✅ | ✅ | ❌ |
-| **Passkey-only login** | ✅ | ✅ | ✅ | ✅ |
+| Zero runtime deps | Yes | No | No | No |
+| Class-based | Yes | No | Yes | No |
+| Backend-agnostic | Yes | Partial | No | Partial |
+| Frontend-agnostic | Yes | Yes | No | Partial |
+| HTTP adapters built-in | Yes | No | No | No |
+| Storage adapter pattern | Yes | Partial | No | No |
+| CJS + ESM + UMD | Yes | Partial | No | No |
+| Serverless-ready | Yes | Yes | Partial | Partial |
+| Counter regression check | Yes | Yes | Yes | Partial |
+| ES256 + RS256 + ES384 + EdDSA | Yes | Yes | Yes | Yes |
+| Attestation verification | Planned | Yes | Yes | No |
+| Passkey-only login | Yes | Yes | Yes | Yes |
 
 ---
 
 ## FAQ
 
-**Q: Is this production-ready?**
+**Is this production-ready?**
 
-Yes, the verification logic follows the WebAuthn Level 2 spec. However, the library is new — for very large-scale apps, consider testing the full suite in your environment first.
+Yes — verification follows the WebAuthn Level 2 spec. As with any auth library, test in your own environment and follow the [security checklist](https://addocodes.github.io/webauthn-passkey/guides/security.html).
 
-**Q: Does it support attestation?**
+**What Node.js versions are supported?**
 
-Not yet — `attestation: 'none'` is used by default. `Core` exposes the primitives if you need to add it.
+Node 18, 20, 22, and 24.
 
-**Q: Can I use this with a React Native app?**
+**Does it work in Deno or Bun?**
 
-No — React Native doesn't expose `navigator.credentials`. Use the platform's native APIs instead.
+Yes. Deno uses `npm:` imports. Bun is drop-in compatible.
 
-**Q: Does it store private keys?**
+**Does it work in browsers?**
 
-**No.** Private keys never leave the authenticator (hardware chip, secure enclave, etc.). Only the public key is stored on the server.
+Only the `WebAuthnClient` from `webauthn-passkey/frontend`. The verification logic is server-side only.
 
-**Q: What happens if a user loses their device?**
+**Can I use this with React Native?**
 
-You should offer a **second factor or recovery flow** (e.g., email magic link, backup security key). `webauthn-passkey` handles the WebAuthn part — recovery is up to your app.
+No — React Native doesn't expose `navigator.credentials`.
 
-**Q: Can I use it with HTTPS but a subdomain origin?**
+**Where are private keys stored?**
 
-Yes — set `rpId: 'example.com'` and `origin: 'https://app.example.com'`. The RP ID must be a registrable suffix of the origin.
+Never on your server. The hardware chip generates a key pair. The private key stays in the secure enclave; only the public key is sent.
 
-**Q: How do I handle multiple passkeys per user?**
+**What algorithms are supported?**
 
-The library supports it out of the box — `saveCredential` appends, and `generateLoginOptions` includes all of them in `allowCredentials`.
+All four WebAuthn algorithm families are supported end-to-end — advertisement in `pubKeyCredParams`, COSE key parsing, `KeyObject` conversion, and signature verification:
 
-**Q: What about counter=0 authenticators?**
+| Algorithm | COSE alg | Status | Used by |
+|---|---|---|---|
+| ES256 (P-256 ECDSA + SHA-256) | `-7` | Supported (default) | Nearly all authenticators |
+| RS256 (RSA PKCS#1 v1.5 + SHA-256) | `-257` | Supported | Windows Hello fallback, some TPM 2.0 chips |
+| ES384 (P-384 ECDSA + SHA-384) | `-35` | Supported | Higher-security authenticators |
+| EdDSA (Ed25519) | `-8` | Supported | Modern authenticators, fast verification |
 
-Some platforms (looking at you, iCloud Keychain) always return `signCount: 0`. The library **only enforces counter regression if both values are > 0** — so these authenticators work fine.
+All four algorithms are advertised in `pubKeyCredParams` during registration. The browser and authenticator pick the first algorithm they both support, which maximises compatibility across all platforms. There is no configuration needed — you get the full matrix automatically.
 
-**Q: Is the frontend client framework-agnostic?**
+**How does the algorithm get chosen?**
 
-Yes — it has **zero framework imports**. It uses only `fetch`, `atob`/`btoa`, and `navigator.credentials`.
+The browser negotiates: it walks your `pubKeyCredParams` list in order, then asks the authenticator which algorithms it supports. The authenticator picks the most preferred algorithm it can handle. For example:
 
-**Q: How do I test locally?**
+- A modern YubiKey supports ES256 and EdDSA -> picks ES256 (first in our list)
+- A Windows Hello TPM that only supports RS256 -> picks RS256
+- A security key that only supports ES256 -> picks ES256
 
-Use `http://localhost` — WebAuthn allows it without HTTPS. All examples work locally.
+No library configuration changes required — the same code path handles all four algorithms transparently on both registration and login.
+
+**Can my server be breached?**
+
+Yes — but the blast radius is far smaller than a password breach. An attacker would steal public keys (useless) and credential IDs (useless without the private keys on the user's device).
+
+**What happens if a user loses their device?**
+
+Passkeys are synced to the cloud (iCloud Keychain, Google Password Manager) on most modern platforms — a new device usually finds them automatically. For users without sync enabled, provide account recovery (email magic link, backup key).
+
+**Can a user register multiple passkeys?**
+
+Yes. `saveCredential()` appends. `generateLoginOptions()` lists all of them in `allowCredentials`.
+
+**Can usernames have spaces?**
+
+Yes. WebAuthn accepts any UTF-8 string. For production, use a stable unique ID (email/UUID) as `username` and pass the full name as `displayName`. Example: `username: 'liora'`, `displayName: 'Liora Addo'`.
+
+**Can I use passkeys as a second factor alongside passwords?**
+
+Yes. Run your password flow first, then require a passkey assertion.
+
+**Does it work on mobile?**
+
+Yes. iOS and Android show native biometric prompts. Cross-device authentication (scan QR with phone) works out of the box.
+
+**How do I handle sessions?**
+
+The library deliberately doesn't manage sessions. After `verifyLogin()` succeeds, create a session using your existing framework.
+
+Full FAQ: [https://addocodes.github.io/webauthn-passkey/faq.html](https://addocodes.github.io/webauthn-passkey/faq.html)
 
 ---
 
 ## Troubleshooting
 
-### "SecurityError" in the browser
+### Common errors
 
-You're likely using `http://192.168.x.x` or `http://0.0.0.0`. Use `http://localhost` instead. Only `localhost` bypasses HTTPS.
+| Error | Cause | Fix |
+|---|---|---|
+| `SecurityError` | Not on HTTPS/localhost | Use `https://` or `http://localhost` |
+| `NotAllowedError` | User cancelled | Trigger from a click event, not on load |
+| `InvalidStateError` | Already registered | Show "try login instead" |
+| `ORIGIN_MISMATCH` | Config mismatch | Copy URL from browser bar into `origin` |
+| `CHALLENGE_MISMATCH` | Multiple tabs / restart | Use persistent storage; disable parallel flows |
+| `RPID_MISMATCH` | `rpId` not a suffix of origin | Ensure `rpId` is the registrable domain |
+| `COUNTER_REGRESSION` | Cloned authenticator? | Log and investigate — never auto-dismiss |
+| `UNSUPPORTED_ALGORITHM` | Stored key uses an unsupported algorithm | Log the key type; report to maintainers |
 
-### "NotAllowedError" — operation cancelled
+### Test errors
 
-The user cancelled the biometric prompt, or the browser timed out. Show a friendly message.
+- `MODULE_NOT_FOUND` on `npm test` — use quoted glob: `"test/unit/**/*.test.js"`
+- `Cannot use import statement outside a module` — add `src/frontend/package.json` with `{"type": "module"}`
+- `navigator.credentials is undefined` in tests — use `Object.defineProperty(globalThis, 'navigator', { value, writable: true, configurable: true })`
 
-### "InvalidStateError" — authenticator already registered
-
-The user already has a passkey for this RP+user combination. Either:
-- Skip registration if a credential already exists, or
-- Let `excludeCredentials` trigger the error so the UI can offer to register on a **different** device.
-
-### "Challenge mismatch"
-
-Common causes:
-- Multiple tabs open with stale challenges → new tab wins
-- Server restarted (if using `MemoryStorage`) → challenges are lost
-- Session cookie missing (if you're not using `challengeKey` in the body)
-
-### "Origin mismatch"
-
-The `origin` in your config doesn't match what the browser reports.
-- Check trailing slashes: `http://localhost:3000` ≠ `http://localhost:3000/`
-- Check protocol: `http://` ≠ `https://`
-- Check port: `:3000` must match exactly
-
-### "RP ID hash mismatch"
-
-`rpId` in the config doesn't match the `rp.id` sent to the browser. Common cause: using `example.com` while serving from `app.example.com` — this is **fine** as long as `rpId: 'example.com'` is used consistently.
-
-### Passkey prompt never appears
-
-- Chrome/Edge require user gesture (click event) — don't call from `useEffect`
-- Firefox may block on `http://` even for localhost in some versions
-- Safari on iOS requires Safari (not Chrome for iOS) for the passkey UI
-
-### `counter regression` error
-
-**This is a security feature.** It means an authenticator returned a `signCount` **lower** than the last stored value, which can indicate the authenticator was cloned. Real-world causes:
-- User restored from a backup
-- Counter isn't supported (shouldn't happen — see FAQ)
-- Multi-authenticator confusion
-
-Investigate carefully before dismissing.
+Full troubleshooting guide: [https://addocodes.github.io/webauthn-passkey/guides/troubleshooting.html](https://addocodes.github.io/webauthn-passkey/guides/troubleshooting.html)
 
 ---
 
 ## Contributing
 
-Contributions welcome! Please:
+Contributions welcome. Please:
 
 1. Fork the repo
 2. Create a feature branch (`git checkout -b feat/my-feature`)
@@ -1776,23 +1542,25 @@ Contributions welcome! Please:
 4. Ensure `npm run verify` passes
 5. Open a pull request
 
-**Ideas for contributions:**
+Ideas for contributions:
 
 - Attestation verification (`verifyAttestation: 'direct'`)
-- RSA + ES384 key support
-- Prisma / Redis / Mongo / D1 storage subclasses
+- Official storage subclasses (Prisma, Redis, Mongo, D1)
 - i18n error messages
 - WebAuthn conformance test vectors
-- More framework examples (Next.js, Nuxt, Remix, Astro)
+- More framework examples (Remix, Fresh, Hapi)
+
+---
+
+## Links
+
+- Documentation: [https://addocodes.github.io/webauthn-passkey/](https://addocodes.github.io/webauthn-passkey/)
+- GitHub: [https://github.com/addocodes/webauthn-passkey](https://github.com/addocodes/webauthn-passkey)
+- Issues: [https://github.com/addocodes/webauthn-passkey/issues](https://github.com/addocodes/webauthn-passkey/issues)
+- npm: [https://www.npmjs.com/package/webauthn-passkey](https://www.npmjs.com/package/webauthn-passkey)
 
 ---
 
 ## License
 
-MIT © [Addo Constant](https://github.com/addocodes)
-
----
-
-<p align="center">
-  <strong>Built with ❤️ for the passwordless web.</strong>
-</p>
+MIT (c) [Constant Addo](https://github.com/addocodes)

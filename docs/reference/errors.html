@@ -62,7 +62,7 @@ try {
           </tr>
           <tr>
             <td><code>INVALID_SIGNATURE</code></td><td>400</td>
-            <td>ECDSA/RSA signature verification failed</td>
+            <td>Signature verification failed (ES256 / ES384 / RS256 / EdDSA)</td>
             <td>Check stored SPKI DER; check counter regression isn't interfering</td>
           </tr>
           <tr>
@@ -85,6 +85,11 @@ try {
             <td>Generic parse error</td>
             <td>Usually indicates missing fields in the response</td>
           </tr>
+          <tr>
+            <td><code>UNSUPPORTED_ALGORITHM</code></td><td>400</td>
+            <td>Public key algorithm isn't supported</td>
+            <td>Log the key type; report to the maintainers</td>
+          </tr>
         </tbody>
       </table>
 
@@ -97,14 +102,15 @@ WebAuthnError.invalidSignature();    // INVALID_SIGNATURE, 400
 WebAuthnError.unknownCredential();   // UNKNOWN_CREDENTIAL, 400
 WebAuthnError.userNotFound();        // USER_NOT_FOUND, 404
 WebAuthnError.counterRegression();   // COUNTER_REGRESSION, 400
-WebAuthnError.malformed('custom');   // MALFORMED, 400</code></pre>
+WebAuthnError.malformed('custom');   // MALFORMED, 400
+WebAuthnError.unsupportedAlgorithm(); // UNSUPPORTED_ALGORITHM, 400</code></pre>
 
       <h2 id="handling">Error handling patterns</h2>
 
       <h3>Express error middleware</h3>
       <pre data-lang="javascript"><code>const { WebAuthnError } = require('webauthn-passkey');
 
-app.use((err, req, res, next) =&gt; {
+app.use((err, req, res, next) => {
   if (err instanceof WebAuthnError) {
     return res.status(err.statusCode).json({
       error: err.message,
@@ -137,6 +143,8 @@ app.use((err, req, res, next) =&gt; {
     show('No passkey registered');
   } else if (e.message.includes('Counter regression')) {
     show('Security warning — contact support');
+  } else if (e.message.includes('Unsupported algorithm')) {
+    show('Your device uses an unsupported algorithm');
   } else {
     show('Login failed: ' + e.message);
   }

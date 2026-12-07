@@ -15,6 +15,9 @@ class WebAuthnError extends Error {
   static challengeExpired()  { return new WebAuthnError('CHALLENGE_EXPIRED', 'Challenge missing or expired'); }
   static counterRegression() { return new WebAuthnError('COUNTER_REGRESSION', 'Counter regression detected'); }
   static malformed(msg)      { return new WebAuthnError('MALFORMED', msg || 'Malformed response'); }
+  static unsupportedAlgorithm(msg) {
+    return new WebAuthnError('UNSUPPORTED_ALGORITHM', msg || 'Unsupported algorithm');
+  }
 }
 
 module.exports = { WebAuthnError };

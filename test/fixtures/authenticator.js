@@ -1,12 +1,8 @@
 const crypto = require('crypto');
 const { Core } = require('../../src/core/Core');
 
-// ==================== CBOR encoder helper ====================
+// ==================== CBOR encoder ====================
 
-/**
- * Encode a CBOR map from an array of [key, value] pairs.
- * Keys may be positive or negative integers; values may be integers or Buffers.
- */
 function cborEncodeMap(entries) {
   const encodeLength = (major, len) => {
     if (len < 24) return Buffer.from([(major << 5) | len]);
@@ -28,8 +24,7 @@ function cborEncodeMap(entries) {
     return encodeLength(1, -1 - n);
   };
 
-  const encodeBytes = (buf) =>
-    Buffer.concat([encodeLength(2, buf.length), buf]);
+  const encodeBytes = (buf) => Buffer.concat([encodeLength(2, buf.length), buf]);
 
   const encodeValue = (v) => {
     if (typeof v === 'number') return encodeInt(v);
@@ -38,40 +33,20 @@ function cborEncodeMap(entries) {
   };
 
   const parts = [encodeLength(5, entries.length)];
-  for (const [k, v] of entries) {
-    parts.push(encodeInt(k), encodeValue(v));
-  }
+  for (const [k, v] of entries) parts.push(encodeInt(k), encodeValue(v));
   return Buffer.concat(parts);
 }
 
-// ==================== Credential helpers ====================
+// ==================== Credential factories ====================
 
-/**
- * Generate a P-256 key pair and return everything needed to build
- * registration responses in tests.
- *
- * @returns {{
- *   publicKey: crypto.KeyObject,
- *   privateKey: crypto.KeyObject,
- *   coseObj: Record<number, any>,
- *   coseBuffer: Buffer,
- *   spki: Buffer,
- * }}
- */
 function makeP256Credential() {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', {
-    namedCurve: 'P-256',
-  });
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const jwk = publicKey.export({ format: 'jwk' });
   const x = Buffer.from(jwk.x, 'base64url');
   const y = Buffer.from(jwk.y, 'base64url');
 
   const coseBuffer = cborEncodeMap([
-    [1, 2],
-    [3, -7],
-    [-1, 1],
-    [-2, x],
-    [-3, y],
+    [1, 2], [3, -7], [-1, 1], [-2, x], [-3, y],
   ]);
 
   return {
@@ -80,34 +55,38 @@ function makeP256Credential() {
     coseObj: { 1: 2, 3: -7, [-1]: 1, [-2]: x, [-3]: y },
     coseBuffer,
     spki: publicKey.export({ format: 'der', type: 'spki' }),
+    alg: -7,
   };
 }
 
-/**
- * Generate an RSA key pair and return everything needed to build
- * RS256 registration responses in tests.
- *
- * @returns {{
- *   publicKey: crypto.KeyObject,
- *   privateKey: crypto.KeyObject,
- *   coseObj: Record<number, any>,
- *   coseBuffer: Buffer,
- *   spki: Buffer,
- * }}
- */
+function makeP384Credential() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-384' });
+  const jwk = publicKey.export({ format: 'jwk' });
+  const x = Buffer.from(jwk.x, 'base64url');
+  const y = Buffer.from(jwk.y, 'base64url');
+
+  const coseBuffer = cborEncodeMap([
+    [1, 2], [3, -35], [-1, 2], [-2, x], [-3, y],
+  ]);
+
+  return {
+    publicKey,
+    privateKey,
+    coseObj: { 1: 2, 3: -35, [-1]: 2, [-2]: x, [-3]: y },
+    coseBuffer,
+    spki: publicKey.export({ format: 'der', type: 'spki' }),
+    alg: -35,
+  };
+}
+
 function makeRSACredential() {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', {
-    modulusLength: 2048,
-  });
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = publicKey.export({ format: 'jwk' });
   const n = Buffer.from(jwk.n, 'base64url');
   const e = Buffer.from(jwk.e, 'base64url');
 
   const coseBuffer = cborEncodeMap([
-    [1, 3],
-    [3, -257],
-    [-1, n],
-    [-2, e],
+    [1, 3], [3, -257], [-1, n], [-2, e],
   ]);
 
   return {
@@ -116,17 +95,33 @@ function makeRSACredential() {
     coseObj: { 1: 3, 3: -257, [-1]: n, [-2]: e },
     coseBuffer,
     spki: publicKey.export({ format: 'der', type: 'spki' }),
+    alg: -257,
+  };
+}
+
+function makeEdDSACredential() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const jwk = publicKey.export({ format: 'jwk' });
+  const x = Buffer.from(jwk.x, 'base64url');
+
+  const coseBuffer = cborEncodeMap([
+    [1, 1], [3, -8], [-1, 6], [-2, x],
+  ]);
+
+  return {
+    publicKey,
+    privateKey,
+    coseObj: { 1: 1, 3: -8, [-1]: 6, [-2]: x },
+    coseBuffer,
+    spki: publicKey.export({ format: 'der', type: 'spki' }),
+    alg: -8,
   };
 }
 
 // ==================== authData helpers ====================
 
-/**
- * Build an authenticatorData buffer (37 bytes + attested credential data).
- */
 function makeAuthData({ rpId, flags = 0x45, signCount = 0, credentialId, coseBuffer }) {
   const rpIdHash = Core.sha256(Buffer.from(rpId));
-
   const head = Buffer.alloc(37);
   rpIdHash.copy(head, 0);
   head[32] = flags;
@@ -143,11 +138,6 @@ function makeClientData({ type, challenge, origin }) {
   return Buffer.from(JSON.stringify({ type, challenge, origin }));
 }
 
-// ==================== attestationObject helper ====================
-
-/**
- * Build a CBOR-encoded attestationObject from an authData buffer.
- */
 function buildAttestationObject(authData) {
   const encodeLength = (major, len) => {
     if (len < 24) return Buffer.from([(major << 5) | len]);
@@ -175,7 +165,6 @@ function buildAttestationObject(authData) {
     [t('attStmt'), Buffer.from([0xa0])],
     [t('authData'), bb(authData)],
   ];
-
   const parts = [encodeLength(5, entries.length)];
   for (const [k, v] of entries) parts.push(k, v);
   return Buffer.concat(parts);
@@ -183,25 +172,15 @@ function buildAttestationObject(authData) {
 
 // ==================== Response builders ====================
 
-/**
- * Build a full P-256 (ES256) registration response as the browser would return.
- */
-function makeRegistrationResponse({ rpId, origin, challenge, credentialId }) {
-  const { publicKey, privateKey, coseBuffer } = makeP256Credential();
-
+function makeRegistrationResponse({ rpId, origin, challenge, credentialId, credential }) {
+  const cred = credential ?? makeP256Credential();
   const authData = makeAuthData({
     rpId,
     flags: 0x45,
     credentialId,
-    coseBuffer,
+    coseBuffer: cred.coseBuffer,
   });
-
-  const clientDataJSON = makeClientData({
-    type: 'webauthn.create',
-    challenge,
-    origin,
-  });
-
+  const clientDataJSON = makeClientData({ type: 'webauthn.create', challenge, origin });
   const attObjBuf = buildAttestationObject(authData);
 
   return {
@@ -213,53 +192,12 @@ function makeRegistrationResponse({ rpId, origin, challenge, credentialId }) {
       attestationObject: Core.base64url.encode(attObjBuf),
     },
     clientExtensionResults: {},
-    // Expose internals for tests that need them
-    _privateKey: privateKey,
-    _publicKey: publicKey,
-    _authData: authData,
-    _clientDataJSON: clientDataJSON,
-    _coseBuffer: coseBuffer,
+    _privateKey: cred.privateKey,
+    _publicKey: cred.publicKey,
+    _alg: cred.alg,
   };
 }
 
-/**
- * Build a full RSA (RS256) registration response.
- */
-function makeRSARegistrationResponse({ rpId, origin, challenge, credentialId }) {
-  const { publicKey, privateKey, coseBuffer } = makeRSACredential();
-
-  const authData = makeAuthData({
-    rpId,
-    flags: 0x45,
-    credentialId,
-    coseBuffer,
-  });
-
-  const clientDataJSON = makeClientData({
-    type: 'webauthn.create',
-    challenge,
-    origin,
-  });
-
-  const attObjBuf = buildAttestationObject(authData);
-
-  return {
-    id: Core.base64url.encode(credentialId),
-    rawId: Core.base64url.encode(credentialId),
-    type: 'public-key',
-    response: {
-      clientDataJSON: Core.base64url.encode(clientDataJSON),
-      attestationObject: Core.base64url.encode(attObjBuf),
-    },
-    clientExtensionResults: {},
-    _privateKey: privateKey,
-    _publicKey: publicKey,
-  };
-}
-
-/**
- * Build a P-256 (ES256) authentication response as the browser would return.
- */
 function makeAuthenticationResponse({
   rpId,
   origin,
@@ -267,6 +205,7 @@ function makeAuthenticationResponse({
   credentialId,
   privateKey,
   counter = 1,
+  alg = -7,
 }) {
   const authData = makeAuthData({
     rpId,
@@ -275,18 +214,26 @@ function makeAuthenticationResponse({
     credentialId: Buffer.alloc(0),
     coseBuffer: Buffer.alloc(0),
   });
+  const clientDataJSON = makeClientData({ type: 'webauthn.get', challenge, origin });
+  const clientDataHash = Core.sha256(clientDataJSON);
+  const signedData = Buffer.concat([authData, clientDataHash]);
 
-  const clientDataJSON = makeClientData({
-    type: 'webauthn.get',
-    challenge,
-    origin,
-  });
-
-  const signedData = Buffer.concat([authData, Core.sha256(clientDataJSON)]);
-  const signature = crypto.sign('sha256', signedData, {
-    key: privateKey,
-    dsaEncoding: 'der',
-  });
+  let signature;
+  if (alg === -8) {
+    signature = crypto.sign(null, signedData, privateKey);
+  } else if (alg === -35) {
+    signature = crypto.sign('sha384', signedData, {
+      key: privateKey,
+      dsaEncoding: 'der',
+    });
+  } else if (alg === -257) {
+    signature = crypto.sign('sha256', signedData, privateKey);
+  } else {
+    signature = crypto.sign('sha256', signedData, {
+      key: privateKey,
+      dsaEncoding: 'der',
+    });
+  }
 
   return {
     id: Core.base64url.encode(credentialId),
@@ -301,60 +248,16 @@ function makeAuthenticationResponse({
     clientExtensionResults: {},
   };
 }
-
-/**
- * Build an RSA (RS256) authentication response as the browser would return.
- */
-function makeRSAAuthenticationResponse({
-  rpId,
-  origin,
-  challenge,
-  credentialId,
-  privateKey,
-  counter = 1,
-}) {
-  const authData = makeAuthData({
-    rpId,
-    flags: 0x01,
-    signCount: counter,
-    credentialId: Buffer.alloc(0),
-    coseBuffer: Buffer.alloc(0),
-  });
-
-  const clientDataJSON = makeClientData({
-    type: 'webauthn.get',
-    challenge,
-    origin,
-  });
-
-  const signedData = Buffer.concat([authData, Core.sha256(clientDataJSON)]);
-  const signature = crypto.sign('sha256', signedData, privateKey);
-
-  return {
-    id: Core.base64url.encode(credentialId),
-    rawId: Core.base64url.encode(credentialId),
-    type: 'public-key',
-    response: {
-      clientDataJSON: Core.base64url.encode(clientDataJSON),
-      authenticatorData: Core.base64url.encode(authData),
-      signature: Core.base64url.encode(signature),
-      userHandle: null,
-    },
-    clientExtensionResults: {},
-  };
-}
-
-// ==================== Exports ====================
 
 module.exports = {
   cborEncodeMap,
   makeP256Credential,
+  makeP384Credential,
   makeRSACredential,
+  makeEdDSACredential,
   makeAuthData,
   makeClientData,
   buildAttestationObject,
   makeRegistrationResponse,
-  makeRSARegistrationResponse,
   makeAuthenticationResponse,
-  makeRSAAuthenticationResponse,
 };

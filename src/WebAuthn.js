@@ -20,7 +20,6 @@ class WebAuthn {
   async generateRegistrationOptions({ username, displayName, userId } = {}) {
     if (!username) throw WebAuthnError.malformed('username required');
 
-    // Ensure the user record exists with a stable id.
     let user = await this.storage.getUserByUsername(username);
     if (!user) {
       const uid = userId ?? crypto.randomBytes(16);
@@ -47,13 +46,17 @@ class WebAuthn {
           name: username,
           displayName: displayName || username,
         },
-        // Include both Chrome defaults — required for Windows Hello and
-        // broad authenticator compatibility.
-        //   ES256 (-7)   — ECDSA P-256 + SHA-256
-        //   RS256 (-257) — RSASSA-PKCS1-v1_5 + SHA-256
+        // Advertise all four algorithms. Browsers/authenticators pick the
+        // first one they support, which maximises compatibility:
+        //   ES256 (-7)   — P-256 ECDSA (default for most authenticators)
+        //   RS256 (-257) — RSA (Windows Hello, TPM 2.0)
+        //   ES384 (-35)  — P-384 ECDSA
+        //   EdDSA (-8)   — Ed25519
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 },
           { type: 'public-key', alg: -257 },
+          { type: 'public-key', alg: -35 },
+          { type: 'public-key', alg: -8 },
         ],
         timeout: this.challenges.timeout,
         attestation: 'none',
