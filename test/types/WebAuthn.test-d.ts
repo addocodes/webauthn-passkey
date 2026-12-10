@@ -18,6 +18,9 @@ import type {
   StoredUser,
   StoredCredential,
   CredentialSummary,
+  CounterPolicyMode,
+  UserVerificationRequirement,
+  ChallengeBindingMode,
 } from '../../src/index';
 
 // -------- Constructor --------
@@ -47,29 +50,34 @@ expectAssignable<WebAuthn>(new WebAuthn({
   },
 }));
 
-// -------- Registration options --------
+// -------- Async WebAuthn methods --------
 
-const regOpts = await wa.generateRegistrationOptions({
-  username: 'liora',
-  displayName: 'Liora Addo',
-});
-expectType<string>(regOpts.challengeKey);
-expectAssignable<string | null>(regOpts.challengeBinding);
-expectType<RegistrationOptions['publicKey']>(regOpts.publicKey);
+async function checkAsyncMethods() {
+  // -------- Registration options --------
 
-// -------- Login options --------
+  const regOpts = await wa.generateRegistrationOptions({
+    username: 'liora',
+    displayName: 'Liora Addo',
+  });
+  expectType<string>(regOpts.challengeKey);
+  expectAssignable<string | null>(regOpts.challengeBinding);
+  expectType<RegistrationOptions['publicKey']>(regOpts.publicKey);
 
-const loginOpts = await wa.generateLoginOptions({ username: 'liora' });
-expectType<string>(loginOpts.challengeKey);
-expectType<AuthenticationOptions['publicKey']>(loginOpts.publicKey);
+  // -------- Login options --------
 
-// -------- Credential management --------
+  const loginOpts = await wa.generateLoginOptions({ username: 'liora' });
+  expectType<string>(loginOpts.challengeKey);
+  expectType<AuthenticationOptions['publicKey']>(loginOpts.publicKey);
 
-const creds = await wa.listCredentials({ username: 'liora' });
-expectType<CredentialSummary[]>(creds);
+  // -------- Credential management --------
 
-const removed = await wa.removeCredential({ username: 'liora', credentialId: 'abc' });
-expectType<{ removed: true; username: string; credentialId: string }>(removed);
+  const creds = await wa.listCredentials({ username: 'liora' });
+  expectType<CredentialSummary[]>(creds);
+
+  const removed = await wa.removeCredential({ username: 'liora', credentialId: 'abc' });
+  expectType<{ removed: true; username: string; credentialId: string }>(removed);
+}
+void checkAsyncMethods;
 
 // -------- Errors --------
 
@@ -79,13 +87,13 @@ expectType<'USER_VERIFICATION_REQUIRED'>(err.code as 'USER_VERIFICATION_REQUIRED
 // -------- Static classes --------
 
 const cp = new CounterPolicy('strict');
-expectType<'strict'>(cp.mode);
+expectType<CounterPolicyMode>(cp.mode);
 
 const uv = new UserVerifier('required');
-expectType<'required'>(uv.requirement);
+expectType<UserVerificationRequirement>(uv.requirement);
 
 const cb = new ChallengeBinder({ mode: 'cookie' });
-expectType<'cookie'>(cb.mode);
+expectType<ChallengeBindingMode>(cb.mode);
 
 const rl = new RateLimiter({});
 expectType<Promise<void>>(rl.check('loginVerify', { ip: '1.2.3.4' }));

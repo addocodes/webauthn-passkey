@@ -1,14 +1,70 @@
 {
   "name": "webauthn-passkey",
-  "version": "1.0.3",
-  "description": "Class-based, framework-agnostic WebAuthn/Passkey library for any Node backend and any frontend (CJS, ESM, UMD, TypeScript)",
+  "version": "1.0.4",
+  "description": "Class-based, framework-agnostic WebAuthn/Passkey library for any Node backend and any frontend. Zero runtime dependencies. Ships CJS, ESM, UMD builds with full TypeScript declarations.",
+  "license": "MIT",
+  "author": {
+    "name": "Addo Constant",
+    "email": "constantaddo@gmail.com",
+    "url": "https://github.com/addocodes"
+  },
+  "contributors": [],
+  "homepage": "https://addocodes.github.io/webauthn-passkey",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/addocodes/webauthn-passkey.git",
+    "directory": "."
+  },
+  "bugs": {
+    "url": "https://github.com/addocodes/webauthn-passkey/issues",
+    "email": "constantaddo@gmail.com"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/addocodes"
+  },
+  "keywords": [
+    "webauthn",
+    "passkey",
+    "passkeys",
+    "fido2",
+    "authentication",
+    "auth",
+    "passwordless",
+    "biometric",
+    "webauthn-passkey",
+    "express",
+    "fastify",
+    "koa",
+    "hono",
+    "node",
+    "react",
+    "vue",
+    "svelte",
+    "solid",
+    "angular",
+    "nextjs",
+    "nuxt",
+    "typescript",
+    "umd",
+    "cjs",
+    "esm",
+    "framework-agnostic",
+    "zero-dependencies",
+    "attestation",
+    "conditional-ui",
+    "passkey-autofill"
+  ],
   "type": "commonjs",
-  "main": "src/index.js",
-  "module": "src/index.js",
-  "types": "src/index.d.ts",
-  "browser": "dist/frontend.umd.js",
-  "unpkg": "dist/frontend.umd.js",
-  "jsdelivr": "dist/frontend.umd.js",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "browser": "./dist/frontend.umd.js",
+  "unpkg": "./dist/frontend.umd.js",
+  "jsdelivr": "./dist/frontend.umd.js",
+  "tsd": {
+    "directory": "test/types"
+  },
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
@@ -31,108 +87,162 @@
     "./errors": {
       "types": "./src/errors/WebAuthnError.d.ts",
       "import": "./src/errors/WebAuthnError.js",
-      "require": "./src/errors/WebAuthnError.js"
+      "require": "./src/errors/WebAuthnError.js",
+      "default": "./src/errors/WebAuthnError.js"
     },
     "./storage": {
       "types": "./src/storage/StorageAdapter.d.ts",
       "import": "./src/storage/StorageAdapter.js",
-      "require": "./src/storage/StorageAdapter.js"
+      "require": "./src/storage/StorageAdapter.js",
+      "default": "./src/storage/StorageAdapter.js"
     },
     "./adapters": {
       "types": "./src/adapters/Adapter.d.ts",
       "import": "./src/adapters/Adapter.js",
-      "require": "./src/adapters/Adapter.js"
+      "require": "./src/adapters/Adapter.js",
+      "default": "./src/adapters/Adapter.js"
+    },
+    "./attestation": {
+      "types": "./src/attestation/AttestationVerifier.d.ts",
+      "import": "./src/attestation/AttestationVerifier.js",
+      "require": "./src/attestation/AttestationVerifier.js",
+      "default": "./src/attestation/AttestationVerifier.js"
+    },
+    "./recovery": {
+      "types": "./src/recovery/EmailRecovery.d.ts",
+      "import": "./src/recovery/EmailRecovery.js",
+      "require": "./src/recovery/EmailRecovery.js",
+      "default": "./src/recovery/EmailRecovery.js"
+    },
+    "./react": {
+      "types": "./src/frameworks/react/index.d.ts",
+      "import": "./src/frameworks/react/index.js",
+      "default": "./src/frameworks/react/index.js"
+    },
+    "./vue": {
+      "types": "./src/frameworks/vue/index.d.ts",
+      "import": "./src/frameworks/vue/index.js",
+      "default": "./src/frameworks/vue/index.js"
+    },
+    "./svelte": {
+      "types": "./src/frameworks/svelte/index.d.ts",
+      "import": "./src/frameworks/svelte/index.js",
+      "default": "./src/frameworks/svelte/index.js"
+    },
+    "./solid": {
+      "types": "./src/frameworks/solid/index.d.ts",
+      "import": "./src/frameworks/solid/index.js",
+      "default": "./src/frameworks/solid/index.js"
+    },
+    "./angular": {
+      "types": "./src/frameworks/angular/index.d.ts",
+      "import": "./src/frameworks/angular/index.js",
+      "default": "./src/frameworks/angular/index.js"
+    },
+    "./nextjs": {
+      "types": "./src/frameworks/nextjs/index.d.ts",
+      "import": "./src/frameworks/nextjs/index.js",
+      "default": "./src/frameworks/nextjs/index.js"
+    },
+    "./nuxt": {
+      "types": "./src/frameworks/nuxt/index.d.ts",
+      "import": "./src/frameworks/nuxt/index.js",
+      "default": "./src/frameworks/nuxt/index.js"
     },
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "webauthn-passkey": "./bin/init.js",
+    "webauthn-learn": "./bin/learn.js"
   },
   "files": [
     "src",
     "dist",
+    "bin",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
-    "scripts": {
-      "build": "node build.js",
-      "build:frontend": "node build.js --frontend",
-      "build:backend": "node build.js --backend",
-      "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
-      "prebuild": "npm run clean",
-      "test": "node --test \"test/unit/**/*.test.js\"",
-      "test:unit": "node --test \"test/unit/**/*.test.js\"",
-      "test:integration": "node --test \"test/integration/**/*.test.js\"",
-      "test:all": "node --test \"test/**/*.test.js\"",
-      "test:watch": "node --test --watch \"test/**/*.test.js\"",
-      "test:ci": "node --test --test-reporter=spec \"test/**/*.test.js\"",
-      "coverage": "node --test --experimental-test-coverage \"test/**/*.test.js\"",
-      "coverage:ci": "node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"test/**/*.test.js\"",
-      "lint": "node --check src/index.js && node --check src/WebAuthn.js",
-      "verify": "npm run lint && npm test && npm run build",
-      "prepublishOnly": "npm run verify && npm run test:integration",
-      "version": "npm run build && git add dist/",
-      "postversion": "git push && git push --tags"
-    },
-  "engines": {
-    "node": ">=18.0.0"
-  },
-  "os": ["linux", "darwin", "win32"],
-  "cpu": ["x64", "arm64"],
-  "keywords": [
-    "webauthn",
-    "passkey",
-    "passkeys",
-    "fido2",
-    "authentication",
-    "auth",
-    "passwordless",
-    "biometric",
-    "secure-webauth",
-    "express",
-    "fastify",
-    "koa",
-    "hono",
-    "node",
-    "typescript",
-    "umd",
-    "cjs",
-    "esm",
-    "framework-agnostic",
-    "zero-dependencies"
-  ],
-  "author": {
-    "name": "Addo Constant",
-    "email": "constantaddo@gmail.com",
-    "url": "https://github.com/addocodes"
-  },
-  "contributors": [],
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/addocodes/webauthn-passkey.git"
-  },
-  "bugs": {
-    "url": "https://github.com/addocodes/webauthn-passkey/issues"
-  },
-  "homepage": "https://addocodes.github.io/webauthn-passkey",
-  "funding": {
-    "type": "github",
-    "url": "https://github.com/sponsors/addocodes"
-  },
-  "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/"
-  },
   "sideEffects": false,
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "os": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "scripts": {
+    "build": "node build.js",
+    "build:frontend": "node build.js --frontend",
+    "build:backend": "node build.js --backend",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "prebuild": "npm run clean",
+    "test": "node --test \"test/unit/**/*.test.js\"",
+    "test:unit": "node --test \"test/unit/**/*.test.js\"",
+    "test:integration": "node --test \"test/integration/**/*.test.js\"",
+    "test:property": "node --test \"test/property/**/*.test.js\"",
+    "test:types": "tsd",
+    "test:e2e": "node --test \"test/e2e/**/*.test.js\"",
+    "test:fuzz": "node --test \"test/fuzz/**/*.fuzz.js\"",
+    "test:conformance": "node --test \"test/conformance/**/*.test.js\"",
+    "test:all": "node --test \"test/**/*.test.js\"",
+    "test:watch": "node --test --watch \"test/**/*.test.js\"",
+    "test:ci": "node --test --test-reporter=spec \"test/**/*.test.js\"",
+    "coverage": "node --test --experimental-test-coverage \"test/**/*.test.js\"",
+    "coverage:ci": "node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"test/**/*.test.js\"",
+    "lint": "node --check src/index.js && node --check src/WebAuthn.js",
+    "verify": "npm run lint && npm test && npm run test:types && npm run build",
+    "prepublishOnly": "npm run verify && npm run test:integration",
+    "version": "npm run build",
+    "postversion": "git push && git push --tags"
+  },
   "devDependencies": {
+    "@types/node": "^26.6.11",
     "esbuild": "^0.20.0",
+    "tsd": "^0.30.7",
     "typescript": "^5.3.0"
   },
-  "peerDependencies": {},
-  "dependencies": {},
-  "optionalDependencies": {},
-  "bundledDependencies": false,
+  "peerDependencies": {
+    "@angular/core": ">=14.0.0",
+    "next": ">=13.0.0",
+    "nuxt": ">=3.0.0",
+    "react": ">=17.0.0",
+    "solid-js": ">=1.0.0",
+    "svelte": ">=3.0.0",
+    "vue": ">=3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "@angular/core": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    },
+    "nuxt": {
+      "optional": true
+    }
+  },
   "directories": {
-    "src": "src",
-    "test": "test",
-    "example": "examples"
+    "src": "./src",
+    "test": "./test",
+    "example": "./examples"
   }
 }
