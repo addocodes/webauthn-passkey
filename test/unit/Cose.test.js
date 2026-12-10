@@ -79,21 +79,21 @@ test('Cose.toPublicKey handles RSA modulus with leading zeros', () => {
 test('Cose.toPublicKey rejects malformed RSA (missing modulus)', () => {
   assert.throws(
     () => Cose.toPublicKey({ 1: 3, 3: -257, [-2]: Buffer.from([1, 0, 1]) }),
-    /Malformed RSA COSE key/
+    /malformed RSA COSE key/i
   );
 });
 
 test('Cose.toPublicKey rejects malformed RSA (missing exponent)', () => {
   assert.throws(
     () => Cose.toPublicKey({ 1: 3, 3: -257, [-1]: Buffer.alloc(256) }),
-    /Malformed RSA COSE key/
+    /malformed RSA COSE key/i
   );
 });
 
 test('Cose.toPublicKey rejects RSA with empty modulus', () => {
   assert.throws(
     () => Cose.toPublicKey({ 1: 3, 3: -257, [-1]: Buffer.alloc(0), [-2]: Buffer.from([1, 0, 1]) }),
-    /Malformed RSA COSE key/
+    /malformed RSA COSE key/i
   );
 });
 
@@ -112,21 +112,21 @@ test('Cose.toPublicKey converts EdDSA COSE → KeyObject', () => {
 test('Cose.toPublicKey rejects non-Ed25519 OKP curves', () => {
   assert.throws(
     () => Cose.toPublicKey({ 1: 1, 3: -8, [-1]: 7, [-2]: Buffer.alloc(32) }),
-    /Only Ed25519 \(crv=6\) supported/
+    /only Ed25519 \(crv=6\) supported/i
   );
 });
 
 test('Cose.toPublicKey rejects malformed Ed25519 (wrong x length)', () => {
   assert.throws(
     () => Cose.toPublicKey({ 1: 1, 3: -8, [-1]: 6, [-2]: Buffer.alloc(16) }),
-    /Malformed Ed25519 COSE key/
+    /malformed Ed25519/i
   );
 });
 
 // ==================== Unsupported ====================
 
 test('Cose.toPublicKey rejects unsupported kty', () => {
-  assert.throws(() => Cose.toPublicKey({ 1: 99 }), /Unsupported COSE kty: 99/);
+  assert.throws(() => Cose.toPublicKey({ 1: 99 }), /unsupported COSE kty=99/i);
 });
 
 test('Cose.toPublicKey rejects non-P-256/P-384 EC curves', () => {
@@ -138,7 +138,7 @@ test('Cose.toPublicKey rejects non-P-256/P-384 EC curves', () => {
         [-2]: Buffer.alloc(32),
         [-3]: Buffer.alloc(32),
       }),
-    /Only P-256 \(crv=1\) and P-384 \(crv=2\) supported/
+    /only P-256 \(crv=1\) and P-384 \(crv=2\) supported/i
   );
 });
 

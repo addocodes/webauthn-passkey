@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AWS Lambda — webauthn-passkey</title>
-  <meta name="description" content="Deploy webauthn-passkey to AWS Lambda. API Gateway, DynamoDB, serverless passkey auth." />
+  <meta name="description" content="Deploy webauthn-passkey to AWS Lambda. API Gateway, DynamoDB, serverless passkey auth with full security." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -20,65 +20,30 @@
 
       <h1>AWS Lambda</h1>
       <p class="lead">
-        Deploy passkey authentication as a serverless Lambda function. Use the
-        <code>HonoAdapter</code> with <code>hono/aws-lambda</code> for a clean
-        bridge to API Gateway, or the <code>NodeAdapter</code> for Function
-        URLs.
+        Deploy passkey authentication as a serverless Lambda function with
+        DynamoDB for atomic challenge consumption. Full access to security
+        options, attestation, credential management, and observability.
       </p>
 
       <h2 id="install">Installation</h2>
-      <pre data-lang="bash"><code>npm install hono webauthn-passkey</code></pre>
+      <pre data-lang="bash"><code>npm install hono webauthn-passkey
+npm install @aws-sdk/client-dynamodb @aws-sdk/lib-dynamodb</code></pre>
 
-      <h2 id="hono-lambda">Hono + API Gateway</h2>
-
-      <pre data-lang="javascript"><code>// lambda.js
-const { Hono } = require('hono');
-const { handle } = require('hono/aws-lambda');
-const {
-  WebAuthn,
-  HonoAdapter,
-} = require('webauthn-passkey');
-const { DynamoStorage } = require('./storage/DynamoStorage');
-
-const app = new Hono();
-
-const wa = new WebAuthn({
-  rpName: 'Liora Addo',
-  rpId: 'example.com',
-  origin: 'https://example.com',
-  storage: new DynamoStorage(),
-});
-
-new HonoAdapter(wa).mount(app, '/api');
-
-exports.handler = handle(app);</code></pre>
-
-      <h2 id="dynamodb">DynamoDB storage adapter</h2>
-
+      <h2 id="dynamodb">DynamoDB storage adapter with atomic consume</h2>
       <pre data-lang="javascript"><code>// storage/DynamoStorage.js
-const { StorageAdapter } = require('webauthn-passkey');
+const { StorageAdapter, Core } = require('webauthn-passkey');
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const {
-  DynamoDBDocumentClient,
-  GetCommand,
-  PutCommand,
-  UpdateCommand,
-  DeleteCommand,
+  DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand,
 } = require('@aws-sdk/lib-dynamodb');
-const crypto = require('crypto');
 
-const client = new DynamoDBClient({});
-const ddb = DynamoDBDocumentClient.from(client);
-
-const USERS_TABLE = process.env.USERS_TABLE || 'webauthn-users';
-const CHALLENGES_TABLE = process.env.CHALLENGES_TABLE || 'webauthn-challenges';
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const USERS = process.env.USERS_TABLE || 'webauthn-users';
+const CHALLENGES = process.env.CHALLENGES_TABLE || 'webauthn-challenges';
 
 class DynamoStorage extends StorageAdapter {
   async getUserByUsername(username) {
-    const res = await ddb.send(new GetCommand({
-      TableName: USERS_TABLE,
-      Key: { username },
-    }));
+    const res = await ddb.send(new GetCommand({ TableName: USERS, Key: { username } }));
     return res.Item || null;
   }
 
@@ -87,17 +52,15 @@ class DynamoStorage extends StorageAdapter {
       username,
       id: id.toString('base64'),
       credentials: [],
+      createdAt: new Date().toISOString(),
     };
-    await ddb.send(new PutCommand({
-      TableName: USERS_TABLE,
-      Item: user,
-    }));
+    await ddb.send(new PutCommand({ TableName: USERS, Item: user }));
     return { ...user, id };
   }
 
-  async saveCredential({ username, credentialId, publicKey, counter }) {
+  async saveCredential({ username, credentialId, publicKey, counter, createdAt, aaguid }) {
     await ddb.send(new UpdateCommand({
-      TableName: USERS_TABLE,
+      TableName: USERS,
       Key: { username },
       UpdateExpression: 'SET credentials = list_append(if_not_exists(credentials, :empty), :cred)',
       ExpressionAttributeValues: {
@@ -105,6 +68,8 @@ class DynamoStorage extends StorageAdapter {
           id: credentialId.toString('base64'),
           publicKey: publicKey.toString('base64'),
           counter,
+          createdAt: (createdAt || new Date()).toISOString(),
+          aaguid,
         }],
         ':empty': [],
       },
@@ -114,14 +79,13 @@ class DynamoStorage extends StorageAdapter {
   async updateCredentialCounter(username, credentialId, counter) {
     const user = await this.getUserByUsername(username);
     if (!user) return;
-    const creds = user.credentials.map((c) => ({
+    const creds = user.credentials.map((c) =&gt; ({
       ...c,
-      counter: Buffer.from(c.id, 'base64').equals(credentialId)
-        ? counter
-        : c.counter,
+      counter: Buffer.from(c.id, 'base64').equals(credentialId) ? counter : c.counter,
+      lastUsedAt: new Date().toISOString(),
     }));
     await ddb.send(new UpdateCommand({
-      TableName: USERS_TABLE,
+      TableName: USERS,
       Key: { username },
       UpdateExpression: 'SET credentials = :creds',
       ExpressionAttributeValues: { ':creds': creds },
@@ -130,7 +94,7 @@ class DynamoStorage extends StorageAdapter {
 
   async saveChallenge(key, data) {
     await ddb.send(new PutCommand({
-      TableName: CHALLENGES_TABLE,
+      TableName: CHALLENGES,
       Item: {
         key,
         ...data,
@@ -140,89 +104,123 @@ class DynamoStorage extends StorageAdapter {
   }
 
   async consumeChallenge(key) {
-    const res = await ddb.send(new GetCommand({
-      TableName: CHALLENGES_TABLE,
-      Key: { key },
+    // Atomic — GetCommand + DeleteCommand in DynamoDB is not atomic.
+    // Use conditional delete to ensure only one caller wins:
+    try {
+      const res = await ddb.send(new GetCommand({ TableName: CHALLENGES, Key: { key } }));
+      if (!res.Item) return null;
+
+      await ddb.send(new DeleteCommand({
+        TableName: CHALLENGES,
+        Key: { key },
+        ConditionExpression: 'attribute_exists(#k)',
+        ExpressionAttributeNames: { '#k': 'key' },
+      }));
+
+      if (res.Item.expiresAt &lt; Date.now()) return null;
+      return res.Item;
+    } catch (err) {
+      // Conditional check failed → another caller already consumed it
+      if (err.name === 'ConditionalCheckFailedException') return null;
+      throw err;
+    }
+  }
+
+  async listCredentials(username) {
+    const user = await this.getUserByUsername(username);
+    if (!user) return [];
+    return user.credentials.map((c) =&gt; ({
+      id: c.id,
+      createdAt: c.createdAt ? new Date(c.createdAt) : null,
+      lastUsedAt: c.lastUsedAt ? new Date(c.lastUsedAt) : null,
+      deviceName: c.deviceName || null,
+      backupEligible: !!c.backupEligible,
+      backupState: !!c.backupState,
+      aaguid: c.aaguid || null,
     }));
-    if (!res.Item) return null;
-    await ddb.send(new DeleteCommand({
-      TableName: CHALLENGES_TABLE,
-      Key: { key },
+  }
+
+  async removeCredential(username, credentialId) {
+    const user = await this.getUserByUsername(username);
+    if (!user) return false;
+    const before = user.credentials.length;
+    const creds = user.credentials.filter((c) =&gt; !Buffer.from(c.id, 'base64').equals(credentialId));
+    if (creds.length === before) return false;
+    await ddb.send(new UpdateCommand({
+      TableName: USERS,
+      Key: { username },
+      UpdateExpression: 'SET credentials = :creds',
+      ExpressionAttributeValues: { ':creds': creds },
     }));
-    if (res.Item.expiresAt < Date.now()) return null;
-    return res.Item;
+    return true;
+  }
+
+  async renameCredential(username, credentialId, name) {
+    const user = await this.getUserByUsername(username);
+    if (!user) return false;
+    const creds = user.credentials.map((c) =&gt; ({
+      ...c,
+      deviceName: Buffer.from(c.id, 'base64').equals(credentialId) ? name : c.deviceName,
+    }));
+    await ddb.send(new UpdateCommand({
+      TableName: USERS,
+      Key: { username },
+      UpdateExpression: 'SET credentials = :creds',
+      ExpressionAttributeValues: { ':creds': creds },
+    }));
+    return true;
   }
 }
 
 module.exports = { DynamoStorage };</code></pre>
 
-      <h2 id="function-urls">Lambda Function URLs (no API Gateway)</h2>
-      <p>
-        If you're using Lambda Function URLs instead of API Gateway, use the
-        Node adapter:
-      </p>
-
+      <h2 id="lambda">The Lambda handler</h2>
       <pre data-lang="javascript"><code>// lambda.js
+const { Hono } = require('hono');
+const { handle } = require('hono/aws-lambda');
 const {
-  WebAuthn,
-  NodeAdapter,
+  WebAuthn, HonoAdapter, WebAuthnError, TrustStore,
 } = require('webauthn-passkey');
 const { DynamoStorage } = require('./storage/DynamoStorage');
 
+const app = new Hono();
+
 const wa = new WebAuthn({
   rpName: 'Liora Addo',
-  rpId: 'example.com',
-  origin: 'https://example.com',
+  rpId: process.env.RP_ID,
+  origin: process.env.ORIGIN,
   storage: new DynamoStorage(),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; console.info('login_ok', ctx),
+    onLoginFailure: async (ctx) =&gt; console.warn('login_fail', ctx.error.code),
+  },
 });
 
-const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
+new HonoAdapter(wa).mount(app, '/api');
 
-// Bridge Lambda Function URL event → Node req/res
-function createReqRes(event) {
-  const req = {
-    method: event.requestContext.http.method,
-    url: event.rawPath + (event.rawQueryString ? '?' + event.rawQueryString : ''),
-    headers: event.headers,
-    on: (event, cb) => {
-      if (event === 'data' && event.body) cb(Buffer.from(event.body, 'base64'));
-      if (event === 'end') setTimeout(cb, 0);
-    },
-  };
+app.onError((err, c) =&gt; {
+  if (err instanceof WebAuthnError) {
+    if (err.retryAfter) c.header('Retry-After', String(err.retryAfter));
+    return c.json({ error: err.message, code: err.code }, err.statusCode);
+  }
+  console.error(err);
+  return c.json({ error: 'Internal error' }, 500);
+});
 
-  const res = {
-    statusCode: 200,
-    headers: {},
-    body: '',
-    writeHead(code, headers) {
-      this.statusCode = code;
-      this.headers = headers;
-    },
-    end(body) {
-      this.body = body || '';
-    },
-  };
+exports.handler = handle(app);</code></pre>
 
-  return { req, res };
-}
-
-exports.handler = async (event) => {
-  const { req, res } = createReqRes(event);
-  await handler(req, res);
-  return {
-    statusCode: res.statusCode,
-    headers: res.headers,
-    body: res.body,
-  };
-};</code></pre>
-
-      <h2 id="deploy">Deploy</h2>
-      <p>
-        Use the Serverless Framework, SAM, or CDK. Here's a minimal
-        <code>serverless.yml</code>:
-      </p>
-
-      <pre data-lang="yaml"><code>service: passkey-auth
+      <h2 id="deploy">Deploy with Serverless Framework</h2>
+      <pre data-lang="javascript"><code># serverless.yml
+service: passkey-auth
 
 provider:
   name: aws
@@ -284,19 +282,19 @@ resources:
 
       <h2 id="env">Environment variables</h2>
       <table>
-        <thead><tr><th>Variable</th><th>Example</th><th>Purpose</th></tr></thead>
+        <thead><tr><th>Variable</th><th>Example</th></tr></thead>
         <tbody>
-          <tr><td><code>RP_NAME</code></td><td>Liora Addo</td><td>Shown in browser prompt</td></tr>
-          <tr><td><code>RP_ID</code></td><td>example.com</td><td>Registrable domain</td></tr>
-          <tr><td><code>ORIGIN</code></td><td>https://example.com</td><td>Exact origin</td></tr>
-          <tr><td><code>USERS_TABLE</code></td><td>passkey-users</td><td>DynamoDB users table</td></tr>
-          <tr><td><code>CHALLENGES_TABLE</code></td><td>passkey-challenges</td><td>DynamoDB challenges table</td></tr>
+          <tr><td><code>RP_NAME</code></td><td>Liora Addo</td></tr>
+          <tr><td><code>RP_ID</code></td><td>example.com</td></tr>
+          <tr><td><code>ORIGIN</code></td><td>https://example.com</td></tr>
+          <tr><td><code>USERS_TABLE</code></td><td>passkey-users</td></tr>
+          <tr><td><code>CHALLENGES_TABLE</code></td><td>passkey-challenges</td></tr>
         </tbody>
       </table>
 
       <h2 id="next">Next steps</h2>
       <ul>
-        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — Cloudflare's edge alternative</li>
+        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — edge alternative</li>
         <li><a href="node-http.html">Raw Node</a> — for Function URLs</li>
         <li><a href="../reference/storage.html">Storage backends</a></li>
         <li><a href="../guides/deployment.html">Deployment guide</a></li>
@@ -311,7 +309,6 @@ resources:
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

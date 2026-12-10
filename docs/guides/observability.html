@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Observability — webauthn-passkey</title>
+  <meta name="description" content="Observability hooks, Sentry integration, OpenTelemetry integration, structured logging for webauthn-passkey." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="observability.html">Guides</a><span class="sep">›</span>
+        Observability
+      </p>
+
+      <h1>Observability</h1>
+      <p class="lead">
+        Six lifecycle hooks fire on every auth event. Use them for structured
+        logging, metrics, tracing, SIEM alerts. Or use the built-in Sentry and
+        OpenTelemetry integrations for one-line setup.
+      </p>
+
+      <h2 id="hooks">The six hooks</h2>
+      <table>
+        <thead><tr><th>Hook</th><th>Fires when</th></tr></thead>
+        <tbody>
+          <tr><td><code>onRegistrationAttempt</code></td><td>Registration options requested</td></tr>
+          <tr><td><code>onRegistrationSuccess</code></td><td>Registration verified</td></tr>
+          <tr><td><code>onRegistrationFailure</code></td><td>Registration failed</td></tr>
+          <tr><td><code>onLoginAttempt</code></td><td>Login options requested</td></tr>
+          <tr><td><code>onLoginSuccess</code></td><td>Login verified</td></tr>
+          <tr><td><code>onLoginFailure</code></td><td>Login failed</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Hook context</h3>
+      <pre data-lang="javascript"><code>{
+  username: 'liora',
+  challengeKey: 'abc...',
+  origin: 'https://example.com',
+  rpId: 'example.com',
+  aaguid: 'cb69481e...',          // on registration
+  algorithm: 'ES256',             // on login
+  durationMs: 42,
+  error: Error,                   // on failure
+}</code></pre>
+
+      <h2 id="custom-hooks">Custom hooks</h2>
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  hooks: {
+    onRegistrationSuccess: async (ctx) =&gt; {
+      console.info('[auth] registered', {
+        username: ctx.username,
+        aaguid: ctx.aaguid,
+        durationMs: ctx.durationMs,
+      });
+    },
+
+    onLoginSuccess: async (ctx) =&gt; {
+      console.info('[auth] login', {
+        username: ctx.username,
+        algorithm: ctx.algorithm,
+        durationMs: ctx.durationMs,
+      });
+    },
+
+    onLoginFailure: async (ctx) =&gt; {
+      console.warn('[auth] login_failed', {
+        username: ctx.username,
+        code: ctx.error.code,
+        message: ctx.error.message,
+        durationMs: ctx.durationMs,
+      });
+    },
+  },
+});</code></pre>
+
+      <h2 id="sentry">Sentry integration</h2>
+      <p>
+        The package ships a Sentry integration that turns every auth event
+        into a breadcrumb, and every failure into a structured event.
+      </p>
+
+      <h3>Setup</h3>
+      <pre data-lang="javascript"><code>const Sentry = require('@sentry/node');
+const { sentryHooks } = require('webauthn-passkey/integrations/sentry');
+
+Sentry.init({ dsn: process.env.SENTRY_DSN });
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  hooks: sentryHooks(Sentry, {
+    captureFailure: true,    // capture exceptions (default: true)
+    captureSuccess: false,   // don't capture successes (default: false)
+    tags: { service: 'auth' },
+  }),
+});</code></pre>
+
+      <h3>What gets sent</h3>
+      <ul>
+        <li><strong>Breadcrumbs</strong> — every attempt, success, and failure (with username, origin, algorithm, AAGUID, durationMs)</li>
+        <li><strong>Exceptions</strong> — every failure (as a <code>Sentry.captureException</code> call)</li>
+        <li><strong>Tags</strong> — the tags you provided (used for grouping)</li>
+      </ul>
+
+      <h2 id="opentelemetry">OpenTelemetry integration</h2>
+      <p>
+        Emits spans for every registration and login, with attributes matching
+        the <a href="https://opentelemetry.io/docs/specs/semconv/">OpenTelemetry
+        semantic conventions</a>.
+      </p>
+
+      <h3>Setup</h3>
+      <pre data-lang="javascript"><code>const { trace } = require('@opentelemetry/api');
+const { otelHooks } = require('webauthn-passkey/integrations/openTelemetry');
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  hooks: otelHooks(trace, {
+    tracerName: 'webauthn-passkey',
+    attributes: { service: 'auth-service' },
+  }),
+});</code></pre>
+
+      <h3>Span attributes</h3>
+      <table>
+        <thead><tr><th>Attribute</th><th>Value</th></tr></thead>
+        <tbody>
+          <tr><td><code>webauthn.username</code></td><td>Username or 'anonymous'</td></tr>
+          <tr><td><code>webauthn.rpId</code></td><td>Relying party ID</td></tr>
+          <tr><td><code>webauthn.origin</code></td><td>Origin URL</td></tr>
+          <tr><td><code>webauthn.aaguid</code></td><td>Authenticator model (registration)</td></tr>
+          <tr><td><code>webauthn.algorithm</code></td><td>ES256, RS256, etc. (login)</td></tr>
+          <tr><td><code>webauthn.error.code</code></td><td>Error code (on failure)</td></tr>
+          <tr><td><code>webauthn.durationMs</code></td><td>Total operation time</td></tr>
+        </tbody>
+      </table>
+
+      <p>
+        Spans are automatically ended when the success/failure hook fires, so
+        you get accurate durations in Jaeger, Tempo, Honeycomb, Datadog, etc.
+      </p>
+
+      <h2 id="structured-logging">Structured logging (pino)</h2>
+      <pre data-lang="javascript"><code>const pino = require('pino');
+const logger = pino({ level: 'info' });
+
+const wa = new WebAuthn({
+  // ...
+  logger,
+  hooks: {
+    onLoginFailure: async (ctx) =&gt; {
+      logger.warn({
+        event: 'auth.login.failure',
+        username: ctx.username,
+        errorCode: ctx.error.code,
+        durationMs: ctx.durationMs,
+        rpId: ctx.rpId,
+        origin: ctx.origin,
+      }, 'Login failed');
+    },
+  },
+});</code></pre>
+
+      <h2 id="metrics">Metrics</h2>
+      <p>
+        Track these counters for a healthy auth system:
+      </p>
+
+      <table>
+        <thead><tr><th>Metric</th><th>Type</th><th>Alert on</th></tr></thead>
+        <tbody>
+          <tr><td><code>auth.login.success</code></td><td>Counter</td><td>Sudden drop</td></tr>
+          <tr><td><code>auth.login.failure</code></td><td>Counter</td><td>Sudden spike (attack)</td></tr>
+          <tr><td><code>auth.registration.success</code></td><td>Counter</td><td>Sudden drop</td></tr>
+          <tr><td><code>auth.registration.failure</code></td><td>Counter</td><td>Sudden spike</td></tr>
+          <tr><td><code>auth.counter_regression</code></td><td>Counter</td><td>Any &gt; 0 (security event)</td></tr>
+          <tr><td><code>auth.attestation_failed</code></td><td>Counter</td><td>Any &gt; 0 (policy violation)</td></tr>
+          <tr><td><code>auth.rate_limited</code></td><td>Counter</td><td>Any spike (attack)</td></tr>
+          <tr><td><code>auth.duration_ms</code></td><td>Histogram</td><td>p99 &gt; 500ms</td></tr>
+        </tbody>
+      </table>
+
+      <pre data-lang="javascript"><code>const metrics = require('prom-client');
+const loginSuccess = new metrics.Counter({ name: 'auth_login_success_total', help: '...' });
+const loginFailure = new metrics.Counter({ name: 'auth_login_failure_total', help: '...' });
+const loginDuration = new metrics.Histogram({ name: 'auth_duration_ms', help: '...' });
+
+const wa = new WebAuthn({
+  // ...
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; {
+      loginSuccess.inc();
+      loginDuration.observe(ctx.durationMs);
+    },
+    onLoginFailure: async (ctx) =&gt; {
+      loginFailure.inc({ code: ctx.error.code });
+      loginDuration.observe(ctx.durationMs);
+    },
+  },
+});</code></pre>
+
+      <h2 id="security-events">Security events to watch</h2>
+      <ul>
+        <li><strong><code>COUNTER_REGRESSION</code></strong> — may indicate cloned authenticator</li>
+        <li><strong><code>ATTESTATION_FAILED</code></strong> — someone tried to register a disallowed authenticator</li>
+        <li><strong><code>AAGUID_NOT_ALLOWED</code></strong> — policy violation</li>
+        <li><strong><code>CHALLENGE_BINDING_MISMATCH</code></strong> — potential cross-tab attack</li>
+        <li><strong><code>RATE_LIMITED</code></strong> — attack in progress</li>
+        <li><strong><code>USER_VERIFICATION_REQUIRED</code></strong> — user tapping instead of biometrics (may be a fallback user)</li>
+      </ul>
+
+      <p>
+        Alert on any of these in your SIEM. Log them with full context
+        (username, origin, IP, AAGUID, durationMs).
+      </p>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

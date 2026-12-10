@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nuxt 3 (frontend) — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Nuxt 3. Auto-imported composables, Nitro server routes." />
+  <meta name="description" content="Use webauthn-passkey with Nuxt 3. First-party composables, SSR-safe, conditional UI." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -20,100 +20,55 @@
 
       <h1>Nuxt 3 (frontend)</h1>
       <p class="lead">
-        Nuxt auto-imports everything from <code>composables/</code>, so
-        <code>usePasskey()</code> is available in every component without
-        an <code>import</code>. The backend uses Nitro server routes — see
-        the <a href="../backend/nuxt.html">Nuxt backend page</a>.
+        The package ships a first-party Nuxt wrapper at
+        <code>webauthn-passkey/nuxt</code>. It's SSR-safe — the client and
+        hooks only initialize on the client side, so you can import them in
+        any component without SSR errors.
       </p>
 
       <h2 id="install">Installation</h2>
       <pre data-lang="bash"><code>npm install webauthn-passkey
-# or if starting fresh
-npx nuxi@latest init my-app</code></pre>
+# nuxt is a peer dependency</code></pre>
 
-      <h2 id="composable">The <code>usePasskey</code> composable</h2>
+      <h2 id="composable">The usePasskey composable</h2>
 
-      <pre data-lang="javascript"><code>// composables/usePasskey.js
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
+      <pre data-lang="vue"><code>&lt;!-- pages/login.vue --&gt;
+&lt;script setup&gt;
+import { usePasskey } from 'webauthn-passkey/nuxt';
 
-const client = new WebAuthnClient({
+const username = ref('liora');
+const status = ref('');
+
+const { register, login, loading } = usePasskey({
   endpoints: {
-    registerOptions: (u) =&gt;
-      `/api/webauthn/register/options?username=${encodeURIComponent(u)}`,
+    registerOptions: (u) =&gt; `/api/webauthn/register/options?username=${u}`,
     registerVerify: () =&gt; '/api/webauthn/register/verify',
-    loginOptions: (u) =&gt;
-      `/api/webauthn/login/options?username=${encodeURIComponent(u)}`,
+    loginOptions: (u) =&gt; `/api/webauthn/login/options?username=${u}`,
     loginVerify: () =&gt; '/api/webauthn/login/verify',
   },
 });
 
-export function usePasskey() {
-  const loading = ref(false);
-  const error = ref(null);
-
-  async function register(username, displayName = 'Liora Addo') {
-    loading.value = true;
-    error.value = null;
-    try {
-      return await client.register(username, displayName);
-    } catch (e) {
-      error.value = e.message;
-      throw e;
-    } finally {
-      loading.value = false;
-    }
-  }
-
-  async function login(username) {
-    loading.value = true;
-    error.value = null;
-    try {
-      return await client.login(username);
-    } catch (e) {
-      error.value = e.message;
-      throw e;
-    } finally {
-      loading.value = false;
-    }
-  }
-
-  return { register, login, loading, error };
-}</code></pre>
-
-      <p>
-        <code>ref</code> is auto-imported by Nuxt, so no manual import
-        needed.
-      </p>
-
-      <h2 id="component">Login page</h2>
-
-      <pre data-lang="html"><code>&lt;!-- pages/login.vue --&gt;
-&lt;script setup&gt;
-const username = ref('liora');
-const status = ref('');
-const { register, login, loading } = usePasskey();
-
 async function handleRegister() {
-  status.value = 'Waiting for biometric prompt…';
+  status.value = 'Waiting…';
   try {
     await register(username.value, 'Liora Addo');
-    status.value = `✅ Passkey created for "${username.value}".`;
+    status.value = 'Passkey created';
   } catch (e) {
     status.value = e.name === 'NotAllowedError'
-      ? 'Registration cancelled.'
-      : `❌ ${e.message}`;
+      ? 'Cancelled.'
+      : `Failed: ${e.message}`;
   }
 }
 
 async function handleLogin() {
-  status.value = 'Waiting for biometric prompt…';
+  status.value = 'Waiting…';
   try {
     await login(username.value);
-    status.value = '✅ Welcome back, Liora Addo!';
+    status.value = 'Welcome back, Liora Addo!';
   } catch (e) {
     status.value = e.name === 'NotAllowedError'
-      ? 'Login cancelled.'
-      : `❌ ${e.message}`;
+      ? 'Cancelled.'
+      : `Failed: ${e.message}`;
   }
 }
 &lt;/script&gt;
@@ -121,31 +76,60 @@ async function handleLogin() {
 &lt;template&gt;
   &lt;div class="login-card"&gt;
     &lt;h1&gt;Passkey Auth&lt;/h1&gt;
-
     &lt;input
       v-model="username"
       type="text"
-      placeholder="liora"
       autocomplete="username webauthn"
-      :disabled="loading"
     /&gt;
-
     &lt;button @click="handleRegister" :disabled="loading"&gt;
       {{ loading ? 'Waiting…' : 'Create Passkey' }}
     &lt;/button&gt;
-
     &lt;button @click="handleLogin" :disabled="loading"&gt;
       {{ loading ? 'Waiting…' : 'Sign In' }}
     &lt;/button&gt;
-
-    &lt;p v-if="status" class="status"&gt;{{ status }}&lt;/p&gt;
+    &lt;p v-if="status"&gt;{{ status }}&lt;/p&gt;
   &lt;/div&gt;
 &lt;/template&gt;</code></pre>
 
+      <h2 id="conditional-ui">Conditional UI (passkey autofill)</h2>
+
+      <pre data-lang="vue"><code>&lt;script setup&gt;
+import { usePasskey, useConditionalMediation } from 'webauthn-passkey/nuxt';
+
+const { client } = usePasskey({ endpoints: { /* ... */ } });
+
+const { inputRef, supported, listening } = useConditionalMediation({
+  client,
+  onCredential: (result) =&gt; {
+    console.log('Welcome back,', result.username);
+  },
+  onError: (err) =&gt; {
+    if (err.name !== 'AbortError') console.error(err);
+  },
+});
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;input
+    ref="inputRef"
+    type="text"
+    autocomplete="username webauthn"
+    placeholder="liora"
+  /&gt;
+  &lt;p v-if="supported &amp;&amp; listening"&gt;
+    Passkey autofill is active — click the dropdown arrow.
+  &lt;/p&gt;
+&lt;/template&gt;</code></pre>
+
       <h2 id="backend">Backend (Nitro route)</h2>
+      <p>
+        The backend uses Nitro server routes — see the
+        <a href="../backend/nuxt.html">Nuxt backend page</a> for the full setup
+        with security options, attestation, and atomic challenge consumption.
+      </p>
 
       <pre data-lang="javascript"><code>// server/api/webauthn/[...].js
-import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
+import { WebAuthn, NodeAdapter, TrustStore } from 'webauthn-passkey';
 import { PrismaStorage } from '~/server/utils/PrismaStorage';
 
 const wa = new WebAuthn({
@@ -153,6 +137,11 @@ const wa = new WebAuthn({
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new PrismaStorage(),
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
 });
 
 const handler = new NodeAdapter(wa, { basePath: '/api/webauthn' }).handler();
@@ -177,7 +166,6 @@ export default defineEventHandler((event) =&gt;
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

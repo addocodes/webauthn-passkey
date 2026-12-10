@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TypeScript — webauthn-passkey</title>
-  <meta name="description" content="TypeScript support for webauthn-passkey: types, custom storage, recommended tsconfig." />
+  <meta name="description" content="TypeScript support for webauthn-passkey: types, custom storage, framework wrappers, tsd declaration tests." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -18,16 +18,17 @@
 
       <h1>TypeScript</h1>
       <p class="lead">
-        The package ships complete <code>.d.ts</code> declarations next to
-        every module. No <code>@types/*</code> needed.
+        Full <code>.d.ts</code> declarations ship with the package. No
+        <code>@types/*</code> needed. The package uses <code>tsd</code> to
+        guarantee the declarations never drift from the JS.
       </p>
 
       <h2 id="basic">Basic usage</h2>
-
       <pre data-lang="javascript"><code>import {
   WebAuthn,
   MemoryStorage,
   WebAuthnError,
+  TrustStore,
 } from 'webauthn-passkey';
 
 import type {
@@ -37,6 +38,13 @@ import type {
   AuthenticationResponse,
   StoredUser,
   StoredCredential,
+  CredentialSummary,
+  Hooks,
+  UserVerificationRequirement,
+  CounterPolicyMode,
+  ChallengeBindingMode,
+  RateLimitConfig,
+  AttestationMode,
 } from 'webauthn-passkey';
 
 const wa = new WebAuthn({
@@ -44,6 +52,18 @@ const wa = new WebAuthn({
   rpId: 'example.com',
   origin: 'https://example.com',
   storage: new MemoryStorage(),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; console.log(ctx.username),
+  },
 });
 
 const opts: RegistrationOptions = await wa.generateRegistrationOptions({
@@ -54,7 +74,7 @@ const opts: RegistrationOptions = await wa.generateRegistrationOptions({
 try {
   const result = await wa.verifyRegistration({
     challengeKey: opts.challengeKey,
-    response,
+    response: response as RegistrationResponse,
     username: 'liora',
   });
   if (result.verified) console.log(result.username);
@@ -62,26 +82,33 @@ try {
   if (err instanceof WebAuthnError) console.log(err.code);
 }</code></pre>
 
-      <h2 id="frontend">Frontend types</h2>
+      <h2 id="framework-wrappers">Framework wrapper types</h2>
 
-      <pre data-lang="javascript"><code>import { WebAuthnClient } from 'webauthn-passkey/frontend';
-import type { ClientEndpoints, Transport } from 'webauthn-passkey/frontend';
+      <h3>React</h3>
+      <pre data-lang="javascript"><code>import { usePasskey, useConditionalMediation, PasskeyButton } from 'webauthn-passkey/react';
+import type { UsePasskeyResult, UseConditionalMediationResult } from 'webauthn-passkey/react';
 
-const endpoints: ClientEndpoints = {
-  registerOptions: (u: string) =&gt; `/api/register/options?username=${u}`,
-  registerVerify: () =&gt; '/api/register/verify',
-  loginOptions: (u: string) =&gt; `/api/login/options?username=${u}`,
-  loginVerify: () =&gt; '/api/login/verify',
-};
+const { register, login, loading, error }: UsePasskeyResult = usePasskey({ endpoints });
+const { ref, supported, listening }: UseConditionalMediationResult = useConditionalMediation({ client });</code></pre>
 
-const client = new WebAuthnClient({ endpoints });
-const result: { verified: true; username: string } = await client.login('liora');</code></pre>
+      <h3>Vue</h3>
+      <pre data-lang="javascript"><code>import { usePasskey } from 'webauthn-passkey/vue';
+import type { UsePasskeyResult } from 'webauthn-passkey/vue';</code></pre>
+
+      <h3>Svelte</h3>
+      <pre data-lang="javascript"><code>import { passkeyStore } from 'webauthn-passkey/svelte';
+import type { PasskeyStore } from 'webauthn-passkey/svelte';</code></pre>
+
+      <h3>Solid</h3>
+      <pre data-lang="javascript"><code>import { usePasskey } from 'webauthn-passkey/solid';
+import type { UsePasskeyResult } from 'webauthn-passkey/solid';</code></pre>
+
+      <h3>Angular</h3>
+      <pre data-lang="javascript"><code>import { PasskeyService } from 'webauthn-passkey/angular';</code></pre>
 
       <h2 id="custom-storage">Typed custom storage</h2>
-
       <pre data-lang="javascript"><code>import { StorageAdapter } from 'webauthn-passkey';
-import type { StoredUser } from 'webauthn-passkey';
-import type { ChallengeRecord } from 'webauthn-passkey';
+import type { StoredUser, CredentialSummary, ChallengeRecord } from 'webauthn-passkey';
 
 export class MyStorage extends StorageAdapter {
   async getUserByUsername(username: string): Promise&lt;StoredUser | null&gt; {
@@ -97,6 +124,10 @@ export class MyStorage extends StorageAdapter {
     credentialId: Buffer;
     publicKey: Buffer;
     counter: number;
+    createdAt?: Date;
+    aaguid?: string;
+    backupEligible?: boolean;
+    backupState?: boolean;
   }): Promise&lt;StoredUser | void&gt; {}
 
   async updateCredentialCounter(
@@ -107,23 +138,39 @@ export class MyStorage extends StorageAdapter {
 
   async saveChallenge(key: string, data: ChallengeRecord): Promise&lt;void&gt; {}
 
+  /** Must be atomic — two concurrent calls must not both succeed. */
   async consumeChallenge(key: string): Promise&lt;ChallengeRecord | null&gt; {
     return null;
+  }
+
+  async listCredentials(username: string): Promise&lt;CredentialSummary[]&gt; {
+    return [];
+  }
+
+  async removeCredential(username: string, credentialId: Buffer): Promise&lt;boolean&gt; {
+    return false;
+  }
+
+  async renameCredential(
+    username: string,
+    credentialId: Buffer,
+    name: string
+  ): Promise&lt;boolean&gt; {
+    return false;
   }
 }</code></pre>
 
       <h2 id="tsconfig">Recommended tsconfig.json</h2>
-
       <pre data-lang="javascript"><code>{
   "compilerOptions": {
     "target": "ES2020",
-    "module": "commonjs",
-    "moduleResolution": "node",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "lib": ["ES2020", "DOM"]
+    "lib": ["ES2020", "DOM", "DOM.Iterable"]
   }
 }</code></pre>
 
@@ -135,6 +182,24 @@ export class MyStorage extends StorageAdapter {
         </p>
       </div>
 
+      <h2 id="declaration-tests">Declaration tests (tsd)</h2>
+      <pre data-lang="bash"><code>npm run test:types</code></pre>
+
+      <pre data-lang="javascript"><code>// test/types/WebAuthn.test-d.ts
+import { expectType, expectAssignable, expectError } from 'tsd';
+import { WebAuthn, MemoryStorage } from 'webauthn-passkey';
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new MemoryStorage(),
+});
+
+expectAssignable&lt;WebAuthn&gt;(wa);
+expectError(new WebAuthn({}));
+expectError(new WebAuthn({ rpName: 'x' }));</code></pre>
+
       <h2 id="types">Exported types</h2>
       <table>
         <thead><tr><th>Type</th><th>Description</th></tr></thead>
@@ -143,11 +208,17 @@ export class MyStorage extends StorageAdapter {
           <tr><td><code>AuthenticationOptions</code></td><td>Output of <code>generateLoginOptions()</code></td></tr>
           <tr><td><code>RegistrationResponse</code></td><td>Browser → server registration payload</td></tr>
           <tr><td><code>AuthenticationResponse</code></td><td>Browser → server authentication payload</td></tr>
-          <tr><td><code>StoredUser</code></td><td><code>{ id: Buffer; username: string; credentials: StoredCredential[] }</code></td></tr>
-          <tr><td><code>StoredCredential</code></td><td><code>{ id: Buffer; publicKey: Buffer; counter: number }</code></td></tr>
-          <tr><td><code>ChallengeRecord</code></td><td><code>{ challenge: string; username: string; type: 'register' | 'login'; expiresAt: number }</code></td></tr>
-          <tr><td><code>ClientEndpoints</code></td><td>Frontend endpoints object</td></tr>
-          <tr><td><code>Transport</code></td><td><code>(url: string, init?: RequestInit) =&gt; Promise&lt;any&gt;</code></td></tr>
+          <tr><td><code>StoredUser</code></td><td>User with credential array</td></tr>
+          <tr><td><code>StoredCredential</code></td><td>Credential with metadata (createdAt, aaguid, backup flags)</td></tr>
+          <tr><td><code>CredentialSummary</code></td><td>Returned by <code>listCredentials()</code></td></tr>
+          <tr><td><code>ChallengeRecord</code></td><td><code>{ challenge, username, type, expiresAt }</code></td></tr>
+          <tr><td><code>Hooks</code></td><td>Six lifecycle callbacks</td></tr>
+          <tr><td><code>HookContext</code></td><td>Context passed to hooks</td></tr>
+          <tr><td><code>UserVerificationRequirement</code></td><td><code>'discouraged' | 'preferred' | 'required'</code></td></tr>
+          <tr><td><code>CounterPolicyMode</code></td><td><code>'relaxed' | 'strict' | 'reject-zero'</code></td></tr>
+          <tr><td><code>ChallengeBindingMode</code></td><td><code>'none' | 'cookie' | 'session' | 'both'</code></td></tr>
+          <tr><td><code>RateLimitConfig</code></td><td><code>{ windowMs, max, keyBy }</code></td></tr>
+          <tr><td><code>AttestationMode</code></td><td><code>'none' | 'indirect' | 'direct' | 'enterprise'</code></td></tr>
         </tbody>
       </table>
 

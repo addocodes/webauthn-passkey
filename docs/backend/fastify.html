@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Fastify — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Fastify. Plugin integration, hooks, error handling, sessions, production patterns." />
+  <meta name="description" content="Use webauthn-passkey with Fastify. Plugin integration, hooks, error handling, sessions, attestation, rate limiting." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -21,28 +21,15 @@
       <h1>Fastify</h1>
       <p class="lead">
         <code>FastifyAdapter</code> registers the four WebAuthn routes as a
-        Fastify plugin. Fastify's encapsulation model means the WebAuthn
-        plugin stays isolated from the rest of your app — perfect for
-        modular auth.
+        Fastify plugin. Encapsulation keeps WebAuthn isolated from the rest of
+        your app — perfect for modular auth, with full access to attestation,
+        rate limiting, hooks, and credential management.
       </p>
-
-      <div class="callout info">
-        <p class="callout-title">📦 What you need</p>
-        <p>
-          <code>fastify</code> (v4 or v5) and <code>webauthn-passkey</code>.
-          The adapter is included in the package.
-        </p>
-      </div>
 
       <h2 id="install">Installation</h2>
       <pre data-lang="bash"><code>npm install fastify webauthn-passkey</code></pre>
 
       <h2 id="basic">Basic setup</h2>
-      <p>
-        Four lines of WebAuthn setup, one line to register the plugin. Fastify
-        handles the rest.
-      </p>
-
       <pre data-lang="javascript"><code>const fastify = require('fastify')();
 const {
   WebAuthn,
@@ -51,124 +38,164 @@ const {
 } = require('webauthn-passkey');
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
 });
 
-// Register the WebAuthn plugin at /api
 fastify.register(
-  (f) => new FastifyAdapter(wa).register(f),
+  (f) =&gt; new FastifyAdapter(wa).register(f),
   { prefix: '/api' }
 );
 
-fastify.listen({ port: 3000 }, (err) => {
-  if (err) throw err;
-  console.log('→ http://localhost:3000');
+fastify.listen({ port: 3000 });</code></pre>
+
+      <h2 id="security">Security options</h2>
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+
+  rateLimits: {
+    registerOptions: { windowMs: 60000, max: 10, keyBy: 'ip' },
+    registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+    loginOptions: { windowMs: 60000, max: 20, keyBy: 'ip+username' },
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+
+  attestation: 'direct',
+  requireAttestation: false,
+
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; fastify.log.info({ username: ctx.username }),
+    onLoginFailure: async (ctx) =&gt; fastify.log.warn({ username: ctx.username, error: ctx.error.message }),
+  },
 });</code></pre>
 
-      <p>Routes registered:</p>
-      <table>
-        <thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead>
-        <tbody>
-          <tr><td>GET</td><td><code>/api/register/options</code></td><td>Issue registration challenge</td></tr>
-          <tr><td>POST</td><td><code>/api/register/verify</code></td><td>Verify registration response</td></tr>
-          <tr><td>GET</td><td><code>/api/login/options</code></td><td>Issue login challenge</td></tr>
-          <tr><td>POST</td><td><code>/api/login/verify</code></td><td>Verify login response</td></tr>
-        </tbody>
-      </table>
+      <h2 id="attestation">Attestation</h2>
+      <pre data-lang="javascript"><code>const { TrustStore } = require('webauthn-passkey');
 
-      <h2 id="encapsulation">Why Fastify's encapsulation helps</h2>
-      <p>
-        Fastify plugins are encapsulated by default — decorators, hooks, and
-        routes registered inside a plugin don't leak to the rest of the app.
-        This means you can:
-      </p>
-      <ul>
-        <li>Register the WebAuthn plugin at any prefix without touching global state</li>
-        <li>Apply WebAuthn-specific hooks (rate limiting, CORS) that don't affect other routes</li>
-        <li>Register multiple WebAuthn instances with different configs (e.g. different RPs)</li>
-      </ul>
+const wa = new WebAuthn({
+  // ...
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  allowedAaguids: ['cb69481e8ff7403993ec0a2729a154a8'],  // YubiKey 5
+  requireAttestation: true,
+});</code></pre>
 
-      <h2 id="custom-prefix">Custom prefix</h2>
-      <pre data-lang="javascript"><code>fastify.register(
-  (f) => new FastifyAdapter(wa).register(f),
-  { prefix: '/auth/webauthn' }
-);</code></pre>
+      <p>Supports <code>packed</code>, <code>tpm</code>, <code>android-key</code>, <code>apple</code>, and <code>fido-u2f</code> formats.</p>
 
-      <p>The routes become:</p>
-      <ul>
-        <li><code>GET  /auth/webauthn/register/options</code></li>
-        <li><code>POST /auth/webauthn/register/verify</code></li>
-        <li><code>GET  /auth/webauthn/login/options</code></li>
-        <li><code>POST /auth/webauthn/login/verify</code></li>
-      </ul>
+      <h2 id="credential-management">Credential management</h2>
+      <pre data-lang="javascript"><code>// List passkeys
+fastify.get('/api/passkeys', async (req) =&gt; {
+  return wa.listCredentials({ username: req.session.user });
+});
 
-      <h2 id="hooks">Applying hooks (rate limiting, logging)</h2>
-      <p>
-        Fastify's <code>onRequest</code> hook is perfect for rate limiting the
-        auth endpoints:
-      </p>
+// Rename passkey
+fastify.patch('/api/passkeys/:id', async (req) =&gt; {
+  return wa.renameCredential({
+    username: req.session.user,
+    credentialId: req.params.id,
+    name: req.body.name,
+  });
+});
 
-      <pre data-lang="javascript"><code>fastify.register(
-  async (f) => {
-    // Apply a rate limit to every route in this plugin
-    await f.register(require('@fastify/rate-limit'), {
-      max: 20,
-      timeWindow: '1 minute',
-    });
+// Remove passkey
+fastify.delete('/api/passkeys/:id', async (req) =&gt; {
+  return wa.removeCredential({
+    username: req.session.user,
+    credentialId: req.params.id,
+  });
+});</code></pre>
 
-    // Register the WebAuthn plugin
-    new FastifyAdapter(wa).register(f);
+      <h2 id="recovery">Email recovery</h2>
+      <pre data-lang="javascript"><code>const { EmailRecovery } = require('webauthn-passkey');
+
+const recovery = new EmailRecovery({
+  storage: wa.storage,
+  sendEmail: async ({ to, subject, text, html }) =&gt; {
+    await sendgrid.send({ to, from: 'noreply@example.com', subject, text, html });
   },
-  { prefix: '/api' }
-);</code></pre>
+  baseUrl: 'https://example.com',
+});
+
+fastify.post('/api/recovery/request', async (req) =&gt; {
+  const user = await wa.storage.getUserByUsername(req.body.username);
+  return recovery.issue({ username: user.username, email: user.email });
+});
+
+fastify.get('/api/recovery/verify', async (req) =&gt; {
+  return recovery.verify({ token: req.query.token });
+});</code></pre>
+
+      <h2 id="encapsulation">Fastify's encapsulation advantage</h2>
+      <p>
+        Fastify plugins are encapsulated by default, so the WebAuthn plugin's
+        hooks and decorators don't leak to other routes:
+      </p>
+      <ul>
+        <li>Register the plugin at any prefix without touching global state</li>
+        <li>Apply WebAuthn-specific hooks that don't affect other routes</li>
+        <li>Run multiple WebAuthn instances with different configs</li>
+      </ul>
 
       <h2 id="error-handling">Error handling</h2>
-      <p>
-        Fastify has a built-in error handler. Add a custom one to format
-        <code>WebAuthnError</code>:
-      </p>
-
       <pre data-lang="javascript"><code>const { WebAuthnError } = require('webauthn-passkey');
 
-fastify.setErrorHandler((err, request, reply) => {
+fastify.setErrorHandler((err, request, reply) =&gt; {
   if (err instanceof WebAuthnError) {
+    if (err.retryAfter) reply.header('Retry-After', err.retryAfter);
     return reply.status(err.statusCode).send({
       error: err.message,
       code: err.code,
     });
   }
-  // Let Fastify handle other errors
   reply.send(err);
 });</code></pre>
 
-      <h2 id="sessions">Session management</h2>
-      <p>
-        Wire up <code>@fastify/session</code> and set the session after a
-        successful login:
-      </p>
+      <h3>Complete error codes</h3>
+      <table>
+        <thead><tr><th>Code</th><th>HTTP</th><th>Cause</th></tr></thead>
+        <tbody>
+          <tr><td><code>CHALLENGE_MISMATCH</code></td><td>400</td><td>Challenge doesn't match</td></tr>
+          <tr><td><code>CHALLENGE_EXPIRED</code></td><td>400</td><td>Challenge missing or timed out</td></tr>
+          <tr><td><code>CHALLENGE_BINDING_MISMATCH</code></td><td>400</td><td>Session/cookie binding mismatch</td></tr>
+          <tr><td><code>ORIGIN_MISMATCH</code></td><td>400</td><td>Origin not allowed</td></tr>
+          <tr><td><code>RPID_MISMATCH</code></td><td>400</td><td>rpIdHash mismatch</td></tr>
+          <tr><td><code>INVALID_SIGNATURE</code></td><td>400</td><td>Signature invalid</td></tr>
+          <tr><td><code>UNKNOWN_CREDENTIAL</code></td><td>400</td><td>Credential not found</td></tr>
+          <tr><td><code>USER_NOT_FOUND</code></td><td>404</td><td>No registered credentials</td></tr>
+          <tr><td><code>USER_VERIFICATION_REQUIRED</code></td><td>400</td><td>UV required but not performed</td></tr>
+          <tr><td><code>COUNTER_REGRESSION</code></td><td>400</td><td>signCount decreased</td></tr>
+          <tr><td><code>ATTESTATION_FAILED</code></td><td>400</td><td>Attestation verification failed</td></tr>
+          <tr><td><code>AAGUID_NOT_ALLOWED</code></td><td>400</td><td>Authenticator not in allowlist</td></tr>
+          <tr><td><code>RATE_LIMITED</code></td><td>429</td><td>Too many requests</td></tr>
+          <tr><td><code>MALFORMED</code></td><td>400</td><td>Parse error</td></tr>
+        </tbody>
+      </table>
 
+      <h2 id="sessions">Session management</h2>
       <pre data-lang="javascript"><code>await fastify.register(require('@fastify/cookie'));
 await fastify.register(require('@fastify/session'), {
   secret: process.env.SESSION_SECRET,
-  cookie: {
-    secure: process.env.NODE_ENV === 'production',
-    httpOnly: true,
-    sameSite: 'lax',
-  },
+  cookie: { secure: true, httpOnly: true, sameSite: 'lax' },
 });
 
 const adapter = new FastifyAdapter(wa);
 
 fastify.register(
-  async (f) => {
+  async (f) =&gt; {
     await adapter.register(f);
 
     // Wrap loginVerify to set the session
     const original = adapter.loginVerify.bind(adapter);
-    adapter.loginVerify = async (req, reply) => {
+    adapter.loginVerify = async (req, reply) =&gt; {
       const result = await original(req, reply);
       if (result?.verified) {
         req.session.user = { username: result.username };
@@ -177,91 +204,55 @@ fastify.register(
     };
   },
   { prefix: '/api' }
-);
-
-// Session helper routes
-fastify.get('/api/me', (req, reply) => {
-  if (!req.session.user) return reply.status(401).send({ error: 'Not logged in' });
-  reply.send(req.session.user);
-});
-
-fastify.post('/api/logout', (req, reply) => {
-  req.session.destroy(() => reply.send({ ok: true }));
-});</code></pre>
+);</code></pre>
 
       <h2 id="production">Production configuration</h2>
-
       <pre data-lang="javascript"><code>const fastify = require('fastify')({ logger: true });
 const helmet = require('@fastify/helmet');
 const cors = require('@fastify/cors');
-const rateLimit = require('@fastify/rate-limit');
 const {
-  WebAuthn, FastifyAdapter, WebAuthnError,
+  WebAuthn, FastifyAdapter, WebAuthnError, TrustStore,
 } = require('webauthn-passkey');
 const { PrismaStorage } = require('./storage/PrismaStorage');
 
 await fastify.register(helmet);
-await fastify.register(cors, {
-  origin: 'https://app.example.com',
-  credentials: true,
-});
-await fastify.register(rateLimit, {
-  max: 20,
-  timeWindow: '1 minute',
-});
+await fastify.register(cors, { origin: 'https://app.example.com', credentials: true });
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'example.com',
   origin: ['https://example.com', 'https://app.example.com'],
   storage: new PrismaStorage(),
-  challengeTimeout: 60000,
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; fastify.log.info('login_ok', ctx),
+    onLoginFailure: async (ctx) =&gt; fastify.log.warn('login_fail', ctx),
+  },
 });
 
 await fastify.register(
-  (f) => new FastifyAdapter(wa).register(f),
+  (f) =&gt; new FastifyAdapter(wa).register(f),
   { prefix: '/api' }
 );
 
-fastify.setErrorHandler((err, request, reply) => {
+fastify.setErrorHandler((err, request, reply) =&gt; {
   if (err instanceof WebAuthnError) {
-    return reply.status(err.statusCode).send({
-      error: err.message,
-      code: err.code,
-    });
+    if (err.retryAfter) reply.header('Retry-After', err.retryAfter);
+    return reply.status(err.statusCode).send({ error: err.message, code: err.code });
   }
   fastify.log.error(err);
   reply.status(500).send({ error: 'Internal error' });
 });
 
 await fastify.listen({ port: process.env.PORT || 3000 });</code></pre>
-
-      <h2 id="frontend">Frontend integration</h2>
-      <p>
-        Serve a frontend alongside Fastify using <code>@fastify/static</code>:
-      </p>
-
-      <pre data-lang="javascript"><code>const path = require('path');
-
-// Vanilla frontend (no bundler)
-await fastify.register(require('@fastify/static'), {
-  root: path.join(__dirname, 'node_modules/webauthn-passkey/dist'),
-  prefix: '/vendor/webauthn-passkey/',
-});
-
-await fastify.register(require('@fastify/static'), {
-  root: path.join(__dirname, 'public'),
-});
-
-// OR — bundler frontend
-await fastify.register(require('@fastify/static'), {
-  root: path.join(__dirname, 'dist'),
-});</code></pre>
-
-      <p>
-        See <a href="../frontend/vanilla.html">Vanilla (no bundler)</a> or
-        <a href="../frontend/bundler.html">Bundler (Vite/Webpack)</a>.
-      </p>
 
       <h2 id="next">Next steps</h2>
       <ul>
@@ -281,7 +272,6 @@ await fastify.register(require('@fastify/static'), {
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FAQ — webauthn-passkey</title>
-  <meta name="description" content="Frequently asked questions about webauthn-passkey." />
+  <meta name="description" content="Frequently asked questions about webauthn-passkey including security features and framework wrappers." />
   <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
@@ -20,9 +20,10 @@
 
       <h3>Is this production-ready?</h3>
       <p>
-        Yes — verification follows the WebAuthn Level 2 spec. As with any
-        auth library, test in your own environment and follow the
-        <a href="guides/security.html">security checklist</a>.
+        Yes — verification follows the WebAuthn Level 2 spec. The library has
+        unit, integration, property-based, fuzz, E2E, and W3C conformance
+        tests. As with any auth library, test in your own environment and
+        follow the <a href="guides/security.html">security checklist</a>.
       </p>
 
       <h3>What Node.js versions are supported?</h3>
@@ -37,7 +38,8 @@
 
       <h3>Does it work in browsers?</h3>
       <p>
-        Only the <code>WebAuthnClient</code> from
+        Only the <code>WebAuthnClient</code>,
+        <code>ConditionalMediation</code>, and <code>Capabilities</code> from
         <code>webauthn-passkey/frontend</code>. The verification logic is
         server-side only.
       </p>
@@ -52,41 +54,159 @@
 
       <h3>Where are private keys stored?</h3>
       <p>
-        <strong>Never on your server.</strong> The hardware chip (Touch ID,
-        TPM, security key) generates a key pair. The private key stays in the
-        secure enclave; only the public key is sent.
+        <strong>Never on your server.</strong> The hardware chip generates a
+        key pair. The private key stays in the secure enclave; only the public
+        key is sent.
       </p>
 
       <h3>What algorithms are supported?</h3>
       <table>
         <thead>
-          <tr><th>Algorithm</th><th>COSE alg</th><th>Status</th><th>Notes</th></tr>
+          <tr><th>Algorithm</th><th>COSE alg</th><th>Status</th><th>Used by</th></tr>
         </thead>
         <tbody>
-          <tr><td>ES256 (P-256 ECDSA)</td><td><code>-7</code></td><td>✅ Default</td><td>Supported by nearly all authenticators</td></tr>
-          <tr><td>RS256 (RSA)</td><td><code>-257</code></td><td>✅ Supported</td><td>Required for Windows Hello and some TPMs</td></tr>
-          <tr><td>ES384 (P-384 ECDSA)</td><td><code>-35</code></td><td>✅ Supported</td><td>Higher security curve; rare but spec-compliant</td></tr>
-          <tr><td>EdDSA (Ed25519)</td><td><code>-8</code></td><td>✅ Supported</td><td>Modern algorithm; fast verification</td></tr>
+          <tr><td>ES256 (P-256 ECDSA)</td><td><code>-7</code></td><td>Default</td><td>Nearly all authenticators</td></tr>
+          <tr><td>RS256 (RSA)</td><td><code>-257</code></td><td>Supported</td><td>Windows Hello, some TPMs</td></tr>
+          <tr><td>ES384 (P-384 ECDSA)</td><td><code>-35</code></td><td>Supported</td><td>Higher-security authenticators</td></tr>
+          <tr><td>EdDSA (Ed25519)</td><td><code>-8</code></td><td>Supported</td><td>Modern authenticators</td></tr>
         </tbody>
       </table>
       <p>
         All four algorithms are advertised in <code>pubKeyCredParams</code>
-        during registration. Browsers and authenticators pick the first one
-        they support, which maximises compatibility across all platforms.
+        during registration. The browser and authenticator pick the first one
+        they support.
       </p>
 
       <h3>Can my server be breached?</h3>
       <p>
-        Yes — but the blast radius is far smaller than a password breach.
-        An attacker would steal public keys (useless) and credential IDs
-        (useless without the private keys on the user's device).
+        Yes — but the blast radius is far smaller than a password breach. An
+        attacker would steal public keys (useless) and credential IDs (useless
+        without the private keys on the user's device).
       </p>
 
-      <h3>What about attestation?</h3>
+      <h2 id="new-features">Security features (1.0.3)</h2>
+
+      <h3>What is user verification?</h3>
       <p>
-        Not yet implemented. The library uses <code>attestation: 'none'</code>,
-        which is what 99% of consumer apps want.
+        <strong>User verification (UV)</strong> proves the actual human is
+        present at the authenticator — typically via biometrics (Touch ID,
+        Face ID, Windows Hello) or a device PIN. Without UV, the user can
+        authenticate with just a tap (a "possession-only" factor).
       </p>
+      <p>
+        Set <code>userVerification: 'required'</code> to reject tap-only
+        authentication. Use it for banks, healthcare, admin panels, and
+        anywhere you need to prove the human is really there.
+      </p>
+
+      <h3>What is the counter policy?</h3>
+      <p>
+        Every WebAuthn authenticator returns a <strong>sign counter</strong>
+        that should increment on every authentication. If the counter goes
+        <em>down</em>, it may mean a cloned authenticator.
+      </p>
+      <ul>
+        <li><code>'relaxed'</code> (default) — allow iCloud Keychain and similar synced passkeys that always return 0</li>
+        <li><code>'strict'</code> — log every 0-to-0 transition</li>
+        <li><code>'reject-zero'</code> — reject any authenticator that always returns 0 (hardware-only deployment)</li>
+      </ul>
+
+      <h3>What is challenge binding?</h3>
+      <p>
+        Without binding, an attacker who intercepts a <code>challengeKey</code>
+        from one tab could use it from another. With binding, the same cookie
+        or session must be present on both the options and verify requests.
+      </p>
+      <ul>
+        <li><code>'none'</code> (default) — no binding</li>
+        <li><code>'cookie'</code> — sets an httpOnly cookie with <code>sha256(challengeKey)</code></li>
+        <li><code>'session'</code> — stores the hash in the session</li>
+        <li><code>'both'</code> — belt and braces</li>
+      </ul>
+
+      <h3>What is rate limiting?</h3>
+      <p>
+        Per-endpoint limits on the four auth endpoints. Prevents auth
+        enumeration, flooding, and brute-force attacks. Throws
+        <code>RATE_LIMITED</code> with a <code>Retry-After</code> header.
+      </p>
+      <pre data-lang="javascript"><code>rateLimits: {
+  registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+  loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+}</code></pre>
+
+      <h3>What is attestation?</h3>
+      <p>
+        Attestation proves <em>which authenticator model</em> created the
+        credential. Useful for enterprise policies ("only YubiKey 5") or
+        hardware-only deployments.
+      </p>
+      <p>
+        Set <code>attestation: 'direct'</code> plus a
+        <code>TrustStore</code> and optional <code>allowedAaguids</code>.
+        Supports <code>packed</code>, <code>tpm</code>,
+        <code>android-key</code>, <code>apple</code>, and
+        <code>fido-u2f</code> formats.
+      </p>
+
+      <h3>What is conditional UI (passkey autofill)?</h3>
+      <p>
+        Conditional UI is the biggest UX improvement in modern WebAuthn. When
+        a registered user focuses the username input, the browser suggests
+        their passkeys in the autofill dropdown. One tap → biometrics → logged
+        in. No username typing.
+      </p>
+      <p>
+        Use the <code>ConditionalMediation</code> class or the framework
+        wrapper's <code>useConditionalMediation()</code> hook. The input must
+        have <code>autocomplete="username webauthn"</code>.
+      </p>
+
+      <h3>How do I manage a user's passkeys?</h3>
+      <p>Three methods on <code>WebAuthn</code>:</p>
+      <ul>
+        <li><code>listCredentials({ username })</code></li>
+        <li><code>removeCredential({ username, credentialId })</code></li>
+        <li><code>renameCredential({ username, credentialId, name })</code></li>
+      </ul>
+      <p>
+        Requires your storage adapter to implement
+        <code>listCredentials</code>, <code>removeCredential</code>, and
+        <code>renameCredential</code>. <code>MemoryStorage</code> implements
+        all three.
+      </p>
+
+      <h3>What if a user loses their device?</h3>
+      <p>
+        Use <code>EmailRecovery</code> to send a magic link. Or provide a
+        backup security key, printed recovery codes, or support-mediated
+        recovery.
+      </p>
+
+      <h3>How do I add observability?</h3>
+      <p>
+        Use the <code>hooks</code> option. Six hooks fire on every lifecycle
+        event. Or use the built-in Sentry or OpenTelemetry integrations:
+      </p>
+      <pre data-lang="javascript"><code>const { sentryHooks } = require('webauthn-passkey/integrations/sentry');
+new WebAuthn({ hooks: sentryHooks(Sentry) });</code></pre>
+
+      <h2 id="framework-wrappers">Framework wrappers</h2>
+
+      <h3>Do I need a framework wrapper?</h3>
+      <p>
+        No — the base <code>WebAuthnClient</code> works with any framework.
+        But the wrappers make the code idiomatic for that framework:
+      </p>
+      <ul>
+        <li>React: <code>usePasskey()</code>, <code>useConditionalMediation()</code>, <code>&lt;PasskeyButton /&gt;</code></li>
+        <li>Vue: <code>usePasskey()</code>, <code>useConditionalMediation()</code></li>
+        <li>Svelte: <code>passkeyStore()</code>, <code>conditionalMediation</code> action</li>
+        <li>Solid: <code>usePasskey()</code>, <code>useConditionalMediation()</code></li>
+        <li>Angular: <code>PasskeyService</code> injectable</li>
+        <li>Next.js: identical to React, pre-marked <code>'use client'</code></li>
+        <li>Nuxt: SSR-safe composables</li>
+      </ul>
 
       <h2 id="ux">User experience</h2>
 
@@ -94,39 +214,23 @@
       <p>
         Passkeys are synced to the cloud (iCloud Keychain, Google Password
         Manager) on most modern platforms — a new device usually finds them
-        automatically. For users without sync enabled, provide account
-        recovery (email magic link, backup key).
+        automatically. For users without sync enabled, use
+        <code>EmailRecovery</code> or a backup security key.
       </p>
 
       <h3>Can a user register multiple passkeys?</h3>
       <p>
-        Yes. <code>saveCredential()</code> appends. <code>generateLoginOptions()</code>
-        lists all of them in <code>allowCredentials</code>.
+        Yes. <code>saveCredential()</code> appends.
+        <code>generateLoginOptions()</code> lists all of them in
+        <code>allowCredentials</code>.
       </p>
-
-      <h3>Can I use passkeys as a second factor alongside passwords?</h3>
-      <p>
-        Yes. Run your password flow first, then require a passkey assertion.
-        Two options:
-      </p>
-      <ul>
-        <li>Passkey as 2FA: password + <code>auth.login()</code></li>
-        <li>Passkey as primary with password fallback: show both, let users choose</li>
-      </ul>
 
       <h3>Can usernames have spaces?</h3>
       <p>
         Yes. WebAuthn accepts any UTF-8 string. For production, use a stable
-        unique ID (email/UUID) as <code>username</code> and pass the full
-        name as <code>displayName</code>. Example: <code>username: 'liora'</code>,
+        unique ID (email/UUID) as <code>username</code> and pass the full name
+        as <code>displayName</code>. Example: <code>username: 'liora'</code>,
         <code>displayName: 'Liora Addo'</code>.
-      </p>
-
-      <h3>Do users need to enter a username?</h3>
-      <p>
-        No — you can support usernameless login (discoverable credentials).
-        Pass an empty <code>allowCredentials</code> to <code>generateLoginOptions()</code>
-        and use the returned <code>userHandle</code> to identify the user.
       </p>
 
       <h3>Does it work on mobile?</h3>
@@ -184,27 +288,6 @@
         <code>verifyLogin()</code> succeeds, create a session using your
         existing framework.
       </p>
-
-      <h3>Can I use this with an existing password system?</h3>
-      <p>
-        Yes. Store passkeys and passwords side by side. Offer "Add a
-        passkey" to users who have passwords.
-      </p>
-
-      <h2 id="comparison">Comparison</h2>
-
-      <h3>How does it compare to <code>@simplewebauthn</code>?</h3>
-      <table>
-        <thead><tr><th>Feature</th><th>webauthn-passkey</th><th>@simplewebauthn</th></tr></thead>
-        <tbody>
-          <tr><td>Zero runtime deps</td><td>✅</td><td>❌</td></tr>
-          <tr><td>Class-based API</td><td>✅</td><td>❌</td></tr>
-          <tr><td>HTTP adapters built-in</td><td>✅</td><td>❌</td></tr>
-          <tr><td>Storage abstraction</td><td>✅</td><td>⚠️</td></tr>
-          <tr><td>ES256 + RS256 + ES384 + EdDSA</td><td>✅</td><td>✅</td></tr>
-          <tr><td>Attestation support</td><td>🔜</td><td>✅</td></tr>
-        </tbody>
-      </table>
 
       <h2 id="more">More questions?</h2>
       <ul>

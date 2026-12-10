@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Core Module — webauthn-passkey</title>
-  <meta name="description" content="Low-level primitives: cbor, cose, authData, base64url, verifySignature, verifyClientData." />
+  <meta name="description" content="Low-level primitives: cbor (with depth limit), cose (all 4 algorithms), authData, base64url, verifySignature." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -33,16 +33,24 @@ const { Core } = require('webauthn-passkey/core');</code></pre>
 // → 'aGVsbG8'
 
 Core.base64url.decode('aGVsbG8');
-// → &lt;Buffer 68 65 6c 6c 6f&gt;
-
-Core.base64url.encode(Buffer.from([0xfb, 0xff, 0xbf]));
-// → '-_-_'  (URL-safe)</code></pre>
+// → &lt;Buffer 68 65 6c 6c 6f&gt;</code></pre>
 
       <h2 id="cbor">Core.cbor</h2>
+      <p>
+        CBOR (RFC 8949) decoder. Handles the subset used by WebAuthn — maps,
+        arrays, integers, byte strings, text strings, tags, booleans, null.
+      </p>
+
+      <p><strong>New in 1.0.3 — DoS protection:</strong></p>
+
+      <pre data-lang="javascript"><code>Core.cbor.MAX_DEPTH;         // 32
+Core.cbor.MAX_BYTE_LENGTH;   // 65536
+
+// Payloads nested deeper than 32 levels throw
+// Payloads larger than 64 KB throw</code></pre>
+
       <pre data-lang="javascript"><code>Core.cbor.decode(Buffer.from([0xa1, 0x61, 0x61, 0x01]));
 // → { a: 1 }</code></pre>
-
-      <p><strong>Supported:</strong> ints, byte strings, text strings, arrays, maps, tags, booleans, null.</p>
 
       <h2 id="cose">Core.cose</h2>
       <p>Convert a decoded COSE key into a Node <code>KeyObject</code>.</p>
@@ -51,7 +59,7 @@ Core.base64url.encode(Buffer.from([0xfb, 0xff, 0xbf]));
 const publicKey = Core.cose.toPublicKey(coseKey);
 const spki = publicKey.export({ format: 'der', type: 'spki' });</code></pre>
 
-      <p><strong>Supported algorithms:</strong></p>
+      <h3>Supported algorithms</h3>
       <table>
         <thead>
           <tr><th>COSE kty</th><th>crv / alg</th><th>WebAuthn algorithm</th><th>Node key type</th></tr>
@@ -70,7 +78,6 @@ const spki = publicKey.export({ format: 'der', type: 'spki' });</code></pre>
 // → { alg: -7, name: 'ES256', hash: 'sha256', type: 'ec', ... }</code></pre>
 
       <h3>ecPointToSpki(point, curve?)</h3>
-      <p>Wrap a raw uncompressed EC point in SPKI DER:</p>
       <pre data-lang="javascript"><code>// P-256 (default)
 const spki256 = Core.cose.ecPointToSpki(point);
 
@@ -113,8 +120,8 @@ Core.sha384(Buffer.from('hello'));  // → 48-byte Buffer</code></pre>
 // → true | false</code></pre>
 
       <p>
-        <code>Core.verifySignature()</code> auto-detects the algorithm from
-        the public key and uses the correct hash and signature encoding:
+        Auto-detects the algorithm from the public key and uses the correct
+        hash and signature encoding:
       </p>
 
       <table>
@@ -139,7 +146,7 @@ Core.sha384(Buffer.from('hello'));  // → 48-byte Buffer</code></pre>
 
       <h3>Core.parseAttestation()</h3>
       <pre data-lang="javascript"><code>const { attObj, authData } = Core.parseAttestation(attestationObjectB64);
-// attObj:    { fmt: 'none', attStmt: {}, authData: &lt;Buffer&gt; }
+// attObj:    { fmt: 'none' | 'packed' | 'tpm' | ..., attStmt: {}, authData: &lt;Buffer&gt; }
 // authData:  Core.AuthData instance</code></pre>
 
       <h2 id="examples">Examples</h2>
@@ -154,7 +161,7 @@ function manualVerifyRegistration({ storedChallenge, rpId, origins, response }) 
     origins,
   });
 
-  const { authData } = Core.parseAttestation(response.response.attestationObject);
+  const { attObj, authData } = Core.parseAttestation(response.response.attestationObject);
 
   if (!authData.verifyRpId(rpId)) {
     throw WebAuthnError.rpIdMismatch();
@@ -167,6 +174,10 @@ function manualVerifyRegistration({ storedChallenge, rpId, origins, response }) 
     credentialId: authData.credentialId,
     publicKey: spki,
     counter: authData.signCount,
+    algorithm: Core.cose.algorithmFromKey(authData.credentialPublicKey).name,
+    aaguid: authData.aaguid?.toString('hex'),
+    backupEligible: !!(authData.flags & 0x08),
+    backupState: !!(authData.flags & 0x10),
   };
 }</code></pre>
 
@@ -189,6 +200,9 @@ function manualVerifyRegistration({ storedChallenge, rpId, origins, response }) 
     userVerified: authData.userVerified,
     userPresent: authData.userPresent,
     algorithm: alg.name,
+    backupEligible: !!(authData.flags & 0x08),
+    backupState: !!(authData.flags & 0x10),
+    aaguid: authData.aaguid?.toString('hex'),
   };
 }</code></pre>
 

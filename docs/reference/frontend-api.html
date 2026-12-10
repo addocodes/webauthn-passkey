@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Frontend API — webauthn-passkey</title>
-  <meta name="description" content="Complete reference for WebAuthnClient: constructor, methods, static helpers." />
+  <meta name="description" content="Complete reference for WebAuthnClient, ConditionalMediation, and Capabilities." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -18,18 +18,25 @@
 
       <h1>Frontend API</h1>
       <p class="lead">
-        Complete reference for <code>WebAuthnClient</code> — the browser-side
-        class that handles the WebAuthn ceremonies.
+        Complete reference for the browser-side classes:
+        <code>WebAuthnClient</code>, <code>ConditionalMediation</code>, and
+        <code>Capabilities</code>.
       </p>
 
       <h2 id="import">Import</h2>
       <pre data-lang="javascript"><code>// ESM (bundlers)
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
+import {
+  WebAuthnClient,
+  ConditionalMediation,
+  Capabilities,
+} from 'webauthn-passkey/frontend';
 
 // UMD (&lt;script&gt; tag)
-const { WebAuthnClient } = window.WebAuthnPasskey;</code></pre>
+const { WebAuthnClient, ConditionalMediation, Capabilities } = window.WebAuthnPasskey;</code></pre>
 
-      <h2 id="constructor">Constructor</h2>
+      <h2 id="webauthn-client">WebAuthnClient</h2>
+
+      <h3>Constructor</h3>
       <pre data-lang="javascript"><code>const auth = new WebAuthnClient({
   endpoints: {
     registerOptions: (username, displayName) =&gt;
@@ -39,29 +46,20 @@ const { WebAuthnClient } = window.WebAuthnPasskey;</code></pre>
       `/api/login/options?username=${encodeURIComponent(username)}`,
     loginVerify: () =&gt; '/api/login/verify',
   },
-  transport: undefined, // optional custom fetch wrapper
+  transport: undefined,
 });</code></pre>
 
       <table>
         <thead><tr><th>Option</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
         <tbody>
-          <tr><td><code>endpoints</code></td><td>object</td><td>✅</td><td>Four URL builder functions</td></tr>
-          <tr><td><code>transport</code></td><td>Function</td><td>optional</td><td>Custom fetch wrapper: <code>(url, init) =&gt; Promise&lt;any&gt;</code></td></tr>
+          <tr><td><code>endpoints</code></td><td>object</td><td>Yes</td><td>Four URL builder functions</td></tr>
+          <tr><td><code>transport</code></td><td>Function</td><td>No</td><td>Custom fetch wrapper: <code>(url, init) =&gt; Promise&lt;any&gt;</code></td></tr>
         </tbody>
       </table>
 
-      <h3>Endpoints object</h3>
-      <table>
-        <thead><tr><th>Key</th><th>Signature</th><th>Returns</th></tr></thead>
-        <tbody>
-          <tr><td><code>registerOptions</code></td><td><code>(username, displayName?) =&gt; string</code></td><td>URL to GET</td></tr>
-          <tr><td><code>registerVerify</code></td><td><code>() =&gt; string</code></td><td>URL to POST</td></tr>
-          <tr><td><code>loginOptions</code></td><td><code>(username) =&gt; string</code></td><td>URL to GET</td></tr>
-          <tr><td><code>loginVerify</code></td><td><code>() =&gt; string</code></td><td>URL to POST</td></tr>
-        </tbody>
-      </table>
+      <h3>Methods</h3>
 
-      <h2 id="register">register()</h2>
+      <h4>register(username, displayName?)</h4>
       <pre data-lang="javascript"><code>const result = await auth.register('liora', 'Liora Addo');
 // → { verified: true, username: 'liora' }</code></pre>
 
@@ -74,82 +72,21 @@ const { WebAuthnClient } = window.WebAuthnPasskey;</code></pre>
         <li>POST to <code>endpoints.registerVerify()</code></li>
       </ol>
 
-      <p><strong>Throws</strong> on any step. Common errors:</p>
-      <table>
-        <thead><tr><th>Error name</th><th>Cause</th></tr></thead>
-        <tbody>
-          <tr><td><code>NotAllowedError</code></td><td>User cancelled biometric prompt</td></tr>
-          <tr><td><code>InvalidStateError</code></td><td>Authenticator already registered for this user</td></tr>
-          <tr><td><code>NotSupportedError</code></td><td>Algorithm not supported</td></tr>
-          <tr><td><code>SecurityError</code></td><td>Not on HTTPS/localhost, or rpId mismatch</td></tr>
-          <tr><td><code>Error</code></td><td>Server returned non-200 (message contains server error)</td></tr>
-        </tbody>
-      </table>
-
-      <h2 id="login">login()</h2>
+      <h4>login(username)</h4>
       <pre data-lang="javascript"><code>const result = await auth.login('liora');
 // → { verified: true, username: 'liora' }</code></pre>
 
-      <p><strong>Flow:</strong></p>
-      <ol>
-        <li>GET <code>endpoints.loginOptions(username)</code></li>
-        <li>Decode base64url → ArrayBuffer via <code>prepareLogin()</code></li>
-        <li>Call <code>navigator.credentials.get()</code></li>
-        <li>Serialize response via <code>serializeLogin()</code></li>
-        <li>POST to <code>endpoints.loginVerify()</code></li>
-      </ol>
+      <h3>Static helpers</h3>
+      <ul>
+        <li><code>WebAuthnClient.prepareRegistration(pk)</code> — base64url → ArrayBuffer</li>
+        <li><code>WebAuthnClient.prepareLogin(pk)</code></li>
+        <li><code>WebAuthnClient.serializeRegistration(cred)</code> — ArrayBuffer → base64url</li>
+        <li><code>WebAuthnClient.serializeLogin(cred)</code></li>
+      </ul>
 
-      <h2 id="static-helpers">Static helpers</h2>
-
-      <h3>prepareRegistration(pk)</h3>
-      <p>
-        Converts base64url fields to ArrayBuffers so the browser can use them.
-      </p>
-      <pre data-lang="javascript"><code>const prepared = WebAuthnClient.prepareRegistration({
-  challenge: 'aGVsbG8',
-  user: { id: 'AAEC', name: 'liora', displayName: 'Liora Addo' },
-  excludeCredentials: [{ id: 'AAAA' }],
-});
-// prepared.challenge is now ArrayBuffer
-// prepared.user.id is now ArrayBuffer
-// prepared.excludeCredentials[0].id is now ArrayBuffer</code></pre>
-
-      <h3>prepareLogin(pk)</h3>
-      <p>Same, but for login options (challenge + allowCredentials).</p>
-
-      <h3>serializeRegistration(cred)</h3>
-      <p>
-        Converts a <code>PublicKeyCredential</code> from
-        <code>create()</code> into a JSON-safe object.
-      </p>
-      <pre data-lang="javascript"><code>const serialized = WebAuthnClient.serializeRegistration(credential);
-// {
-//   id: 'base64url',
-//   rawId: 'base64url',
-//   type: 'public-key',
-//   response: {
-//     clientDataJSON: 'base64url',
-//     attestationObject: 'base64url',
-//   },
-//   clientExtensionResults: {},
-// }</code></pre>
-
-      <h3>serializeLogin(cred)</h3>
-      <p>Same for login (includes authenticatorData, signature, userHandle).</p>
-
-      <h2 id="custom-transport">Custom transport</h2>
-      <p>
-        Override how the client talks to your server — useful for CSRF tokens,
-        cookies, or custom headers:
-      </p>
-
+      <h3>Custom transport</h3>
       <pre data-lang="javascript"><code>const auth = new WebAuthnClient({
-  endpoints: {
-    registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
-    registerVerify: () =&gt; '/api/register/verify',
-    loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
-    loginVerify: () =&gt; '/api/login/verify',
-  },
+  endpoints: { /* ... */ },
   transport: async (url, init) =&gt; {
     const res = await fetch(url, {
       ...init,
@@ -165,32 +102,109 @@ const { WebAuthnClient } = window.WebAuthnPasskey;</code></pre>
   },
 });</code></pre>
 
-      <h2 id="error-handling">Error handling</h2>
-      <pre data-lang="javascript"><code>try {
-  await auth.login('liora');
-} catch (e) {
-  if (e.name === 'NotAllowedError') {
-    show('Cancelled');
-  } else if (e.message.includes('User not found')) {
-    show('No passkey registered');
-  } else if (e.message.includes('Counter regression')) {
-    show('Security warning — contact support');
-  } else {
-    show('Login failed: ' + e.message);
-  }
+      <h3>Error handling</h3>
+      <table>
+        <thead><tr><th>Error name</th><th>Cause</th></tr></thead>
+        <tbody>
+          <tr><td><code>NotAllowedError</code></td><td>User cancelled biometric prompt</td></tr>
+          <tr><td><code>InvalidStateError</code></td><td>Authenticator already registered</td></tr>
+          <tr><td><code>NotSupportedError</code></td><td>Algorithm not supported</td></tr>
+          <tr><td><code>SecurityError</code></td><td>Not on HTTPS/localhost, or rpId mismatch</td></tr>
+          <tr><td><code>AbortError</code></td><td>Operation aborted</td></tr>
+          <tr><td><code>Error</code></td><td>Server returned non-200</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="conditional-mediation">ConditionalMediation</h2>
+      <p>
+        Passkey autofill — the biggest UX improvement in modern WebAuthn.
+        When a registered user focuses the username input, the browser suggests
+        their passkeys in the autofill dropdown. One tap → biometrics → logged in.
+      </p>
+
+      <h3>Constructor</h3>
+      <pre data-lang="javascript"><code>const mediator = new ConditionalMediation(auth, {
+  endpoints: auth.endpoints,
+  transport: auth.transport,
+});</code></pre>
+
+      <h3>listen({ input, onCredential, onError })</h3>
+      <pre data-lang="javascript"><code>const stop = await mediator.listen({
+  input: document.getElementById('username'),
+  onCredential: (result, rawCredential) =&gt; {
+    console.log('Welcome back,', result.username);
+  },
+  onError: (err) =&gt; {
+    if (err.name !== 'AbortError') console.error(err);
+  },
+});
+
+stop();          // stop listening
+mediator.stop(); // also stops</code></pre>
+
+      <table>
+        <thead><tr><th>Param</th><th>Type</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>input</code></td><td>HTMLInputElement</td><td>Username input. Must have <code>autocomplete="username webauthn"</code></td></tr>
+          <tr><td><code>onCredential</code></td><td>Function</td><td>Called with <code>({ verified, username }, rawCredential)</code></td></tr>
+          <tr><td><code>onError</code></td><td>Function</td><td>Called with the error (skip <code>AbortError</code>)</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout warning">
+        <p class="callout-title">The autocomplete attribute is required</p>
+        <p>
+          The input must have <code>autocomplete="username webauthn"</code>.
+          Without it, the browser won't show the passkey picker.
+        </p>
+      </div>
+
+      <h2 id="capabilities">Capabilities</h2>
+      <p>
+        Detect which WebAuthn features the current browser supports.
+      </p>
+
+      <h3>Capabilities.detect()</h3>
+      <pre data-lang="javascript"><code>const caps = await Capabilities.detect();
+// → {
+//     webauthn: true,
+//     platformAuthenticator: true,
+//     conditionalMediation: true,
+//     hybridTransport: true,
+//     secureContext: true,
+//     userVerifyingPlatformAuthenticator: true,
+//   }</code></pre>
+
+      <table>
+        <thead><tr><th>Property</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>webauthn</code></td><td><code>window.PublicKeyCredential</code> exists</td></tr>
+          <tr><td><code>platformAuthenticator</code></td><td>Built-in biometric/PIN available</td></tr>
+          <tr><td><code>conditionalMediation</code></td><td>Passkey autofill supported</td></tr>
+          <tr><td><code>hybridTransport</code></td><td>Cross-device (phone-as-authenticator) supported</td></tr>
+          <tr><td><code>secureContext</code></td><td>HTTPS or localhost</td></tr>
+          <tr><td><code>userVerifyingPlatformAuthenticator</code></td><td>Touch ID / Windows Hello available</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Capabilities.isSupported()</h3>
+      <pre data-lang="javascript"><code>if (!Capabilities.isSupported()) {
+  show('Your browser does not support passkeys.');
 }</code></pre>
 
-      <h2 id="detection">Browser feature detection</h2>
-      <pre data-lang="javascript"><code>if (!window.PublicKeyCredential) {
-  show('Your browser does not support passkeys');
-  return;
-}
-
-// Check if a platform authenticator is available
-const hasBiometrics = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-if (!hasBiometrics) {
-  show('No biometrics — use a security key or password');
-}</code></pre>
+      <h2 id="framework-wrappers">Framework wrappers</h2>
+      <table>
+        <thead><tr><th>Framework</th><th>Import</th></tr></thead>
+        <tbody>
+          <tr><td>React</td><td><code>import { usePasskey, useConditionalMediation, PasskeyButton } from 'webauthn-passkey/react'</code></td></tr>
+          <tr><td>Vue 3</td><td><code>import { usePasskey, useConditionalMediation } from 'webauthn-passkey/vue'</code></td></tr>
+          <tr><td>Svelte</td><td><code>import { passkeyStore, conditionalMediation } from 'webauthn-passkey/svelte'</code></td></tr>
+          <tr><td>SolidJS</td><td><code>import { usePasskey, useConditionalMediation } from 'webauthn-passkey/solid'</code></td></tr>
+          <tr><td>Angular</td><td><code>import { PasskeyService, createPasskeyModule } from 'webauthn-passkey/angular'</code></td></tr>
+          <tr><td>Next.js</td><td><code>import { usePasskey, useConditionalMediation, PasskeyButton } from 'webauthn-passkey/nextjs'</code></td></tr>
+          <tr><td>Nuxt 3</td><td><code>import { usePasskey, useConditionalMediation } from 'webauthn-passkey/nuxt'</code></td></tr>
+        </tbody>
+      </table>
 
       <footer class="footer">
         <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attestation — webauthn-passkey</title>
+  <meta name="description" content="Attestation verification: packed, tpm, apple, android-key, fido-u2f. Trust stores, AAGUID allowlists." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="attestation.html">Guides</a><span class="sep">›</span>
+        Attestation
+      </p>
+
+      <h1>Attestation</h1>
+      <p class="lead">
+        Attestation proves which authenticator model created the credential —
+        useful for enterprise policies ("only YubiKey 5") or hardware-only
+        deployments. The library supports all five major attestation formats.
+      </p>
+
+      <h2 id="modes">Attestation modes</h2>
+      <table>
+        <thead><tr><th>Mode</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr><td><code>'none'</code> (default)</td><td>No attestation verification. The authenticator may still send attestation data, but it's ignored.</td></tr>
+          <tr><td><code>'indirect'</code></td><td>Attestation is verified but the identifying information may be anonymized by an anonymization CA.</td></tr>
+          <tr><td><code>'direct'</code></td><td>The full attestation statement is verified. You learn the authenticator model via the AAGUID.</td></tr>
+          <tr><td><code>'enterprise'</code></td><td>Same as direct, plus enterprise-specific extensions may be requested.</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="basic">Basic setup</h2>
+      <pre data-lang="javascript"><code>const { WebAuthn, TrustStore } = require('webauthn-passkey');
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+});</code></pre>
+
+      <h2 id="formats">Supported formats</h2>
+
+      <h3>Packed</h3>
+      <p>
+        The most common attestation format. Used by YubiKey, Android, and most
+        hardware keys. Handles both self-attestation (<code>x5c</code> absent)
+        and full attestation (<code>x5c</code> chain present).
+      </p>
+
+      <h3>TPM</h3>
+      <p>
+        Windows Hello TPMs. Parses the <code>TPMS_ATTEST</code> and
+        <code>TPMT_PUBLIC</code> structures, verifies the <code>certInfo</code>
+        signature against the leaf certificate's public key.
+      </p>
+
+      <h3>Android Key</h3>
+      <p>
+        Android Keystore. Verifies the certificate chain and the extension
+        that contains the challenge.
+      </p>
+
+      <h3>Apple</h3>
+      <p>
+        iCloud Keychain, Touch ID on macOS/iOS. Verifies the nonce extension
+        in the leaf certificate.
+      </p>
+
+      <h3>FIDO U2F</h3>
+      <p>
+        Legacy U2F keys. Verifies the signature over the credential ID +
+        application parameter.
+      </p>
+
+      <h2 id="aaguid">AAGUID allowlist</h2>
+      <p>
+        Restrict registrations to specific authenticator models by AAGUID:
+      </p>
+
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  // ...
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  allowedAaguids: [
+    'cb69481e8ff7403993ec0a2729a154a8',   // YubiKey 5 NFC
+    'fa2b99dc9e3942578f9229f12e9b52f8',   // Feitian ePass FIDO
+    'ee882879721c491397753dfcce97072a',   // YubiKey 5Ci
+  ],
+});</code></pre>
+
+      <p>
+        When a user tries to register a different authenticator, verification
+        fails with <code>AAGUID_NOT_ALLOWED</code>. Log this event to detect
+        policy violations.
+      </p>
+
+      <h2 id="require">Require attestation</h2>
+      <p>
+        Some authenticators don't send attestation. If you need hardware-only
+        credentials, reject those:
+      </p>
+
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  // ...
+  attestation: 'direct',
+  requireAttestation: true,
+});</code></pre>
+
+      <p>
+        Registration fails with <code>ATTESTATION_FAILED</code> if the
+        authenticator returns <code>fmt: 'none'</code>.
+      </p>
+
+      <h2 id="trust-store">Trust store</h2>
+      <p>
+        The <code>TrustStore</code> loads root and intermediate CA certificates.
+        By default, it loads the FIDO Metadata Service roots (Apple, Google,
+        TPM intermediates).
+      </p>
+
+      <h3>Auto mode (default)</h3>
+      <pre data-lang="javascript"><code>new TrustStore({ mode: 'auto' });</code></pre>
+
+      <h3>Custom CA bundle</h3>
+      <pre data-lang="javascript"><code>new TrustStore({
+  mode: 'custom',
+  custom: new Map([
+    ['cb69481e8ff7403993ec0a2729a154a8', '-----BEGIN CERTIFICATE-----\n...'],
+  ]),
+});</code></pre>
+
+      <h3>No trust store</h3>
+      <p>
+        Skips chain validation. Use only for testing.
+      </p>
+      <pre data-lang="javascript"><code>new TrustStore({ mode: 'none' });</code></pre>
+
+      <h2 id="errors">Attestation errors</h2>
+      <table>
+        <thead><tr><th>Code</th><th>Cause</th></tr></thead>
+        <tbody>
+          <tr><td><code>ATTESTATION_FAILED</code></td><td>Signature invalid, chain doesn't verify, or required but not provided</td></tr>
+          <tr><td><code>ATTESTATION_NOT_SUPPORTED</code></td><td>Unknown <code>fmt</code> value (unusual)</td></tr>
+          <tr><td><code>AAGUID_NOT_ALLOWED</code></td><td>Authenticator model not in <code>allowedAaguids</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="inspecting">Inspecting attestation</h2>
+      <p>
+        To see which AAGUID and format an authenticator uses:
+      </p>
+
+      <pre data-lang="javascript"><code>const { Core } = require('webauthn-passkey');
+
+const { attObj, authData } = Core.parseAttestation(
+  response.response.attestationObject
+);
+console.log('Format:', attObj.fmt);
+console.log('AAGUID:', authData.aaguid?.toString('hex'));
+console.log('Attestation statement:', attObj.attStmt);</code></pre>
+
+      <p>
+        Log this during a small pilot before setting <code>allowedAaguids</code>
+        — you need to know which AAGUIDs your users actually have.
+      </p>
+
+      <h2 id="when">When to use attestation</h2>
+      <table>
+        <thead><tr><th>Use case</th><th>Attestation needed?</th></tr></thead>
+        <tbody>
+          <tr><td>Consumer app (default)</td><td>No — <code>'none'</code> is fine</td></tr>
+          <tr><td>Enterprise with hardware-only policy</td><td>Yes — <code>'direct'</code> + allowlist</td></tr>
+          <tr><td>High-assurance (banking, government)</td><td>Yes — <code>'direct'</code> + trust store validation</td></tr>
+          <tr><td>Internal tool (any authenticator OK)</td><td>No</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout warning">
+        <p class="callout-title">Attestation has costs</p>
+        <p>
+          Attestation reduces the pool of usable authenticators. If you
+          restrict to specific AAGUIDs, users with other (equally secure)
+          hardware can't register. Only use attestation when you have a
+          specific policy requirement.
+        </p>
+      </div>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

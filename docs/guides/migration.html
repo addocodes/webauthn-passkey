@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Migration — webauthn-passkey</title>
-  <meta name="description" content="Migrate from @simplewebauthn, fido2-lib, or roll-your-own WebAuthn to webauthn-passkey." />
+  <meta name="description" content="Migrate from @simplewebauthn, fido2-lib, or roll-your-own WebAuthn. Includes opt-in hardening path." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -20,7 +20,8 @@
       <p class="lead">
         WebAuthn credentials are portable. The stored public keys and
         credential IDs are standard — you can migrate libraries without
-        forcing users to re-register.
+        forcing users to re-register. Once migrated, enable the new security
+        options to harden your deployment.
       </p>
 
       <h2 id="from-simplewebauthn">From <code>@simplewebauthn</code></h2>
@@ -36,7 +37,6 @@ const options = await generateRegistrationOptions({
   rpID: 'example.com',
   userID: Buffer.from('...'),
   userName: 'liora',
-  attestationType: 'none',
 });
 
 const verification = await verifyRegistrationResponse({
@@ -44,11 +44,7 @@ const verification = await verifyRegistrationResponse({
   expectedChallenge: storedChallenge,
   expectedOrigin: 'https://example.com',
   expectedRPID: 'example.com',
-});
-
-if (verification.verified) {
-  const { credentialID, credentialPublicKey, counter } = verification.registrationInfo;
-}</code></pre>
+});</code></pre>
 
       <p><strong>After:</strong></p>
       <pre data-lang="javascript"><code>const { WebAuthn } = require('webauthn-passkey');
@@ -58,6 +54,7 @@ const wa = new WebAuthn({
   rpId: 'example.com',
   origin: 'https://example.com',
   storage: new MyStorage(),
+  // Opt in to hardening — see the "Opt-in to hardening" section below
 });
 
 const opts = await wa.generateRegistrationOptions({
@@ -89,6 +86,7 @@ await storage.saveCredential({
   credentialId: Buffer.from(oldCredential.credentialID),
   publicKey: spki,
   counter: oldCredential.counter,
+  createdAt: oldCredential.createdAt || new Date(),
 });</code></pre>
 
       <h2 id="from-fido2-lib">From <code>fido2-lib</code></h2>
@@ -125,6 +123,71 @@ const regResult = await f2l.attestationResult(body, regOpts);</code></pre>
         </tbody>
       </table>
 
+      <h2 id="opt-in-hardening">Opt-in to new security features</h2>
+      <p>
+        Migration is complete once your app calls the four endpoints through
+        the new library. From there, enable these hardening options one at a
+        time — every one is backward compatible:
+      </p>
+
+      <h3>Step 1 — Add rate limits</h3>
+      <pre data-lang="javascript"><code>new WebAuthn({
+  // ... existing options
+  rateLimits: {
+    registerOptions: { windowMs: 60000, max: 10, keyBy: 'ip' },
+    registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+    loginOptions: { windowMs: 60000, max: 20, keyBy: 'ip+username' },
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+});</code></pre>
+
+      <h3>Step 2 — Add challenge binding</h3>
+      <pre data-lang="javascript"><code>new WebAuthn({
+  // ...
+  challengeBinding: 'cookie',
+});
+
+// In your adapters, pass cookies through:
+await wa.verifyLogin({
+  challengeKey, response, username,
+  cookies: req.headers.cookie,
+});</code></pre>
+
+      <h3>Step 3 — Require user verification</h3>
+      <pre data-lang="javascript"><code>new WebAuthn({
+  // ...
+  userVerification: 'required',
+});</code></pre>
+
+      <h3>Step 4 — Enforce counter policy</h3>
+      <pre data-lang="javascript"><code>new WebAuthn({
+  // ...
+  counterPolicy: 'strict',   // or 'reject-zero' for hardware-only
+});</code></pre>
+
+      <h3>Step 5 — Add attestation (optional)</h3>
+      <pre data-lang="javascript"><code>const { TrustStore } = require('webauthn-passkey');
+
+new WebAuthn({
+  // ...
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+});</code></pre>
+
+      <h3>Step 6 — Add observability</h3>
+      <pre data-lang="javascript"><code>const { sentryHooks } = require('webauthn-passkey/integrations/sentry');
+const Sentry = require('@sentry/node');
+
+new WebAuthn({
+  // ...
+  hooks: sentryHooks(Sentry),
+});</code></pre>
+
+      <p>
+        Each step is independent. Stop at any point — the previous steps keep
+        working.
+      </p>
+
       <h2 id="sessions">Session handling</h2>
 
       <p><strong>Before:</strong></p>
@@ -137,7 +200,7 @@ if (result.verified) {
       <pre data-lang="javascript"><code>const result = await wa.verifyLogin({ challengeKey, response, username: 'liora' });
 if (result.verified) {
   req.session.user = { username: result.username };
-  req.session.regenerate(() =&gt; { /* ... */ }); // rotate session ID
+  req.session.regenerate(() =&gt; { /* rotate session ID */ });
 }</code></pre>
 
       <h2 id="dual-mode">Running old + new side by side</h2>
@@ -157,7 +220,7 @@ const prisma = new PrismaClient();
 
 async function migrate() {
   const oldCreds = await prisma.$queryRaw`
-    SELECT user_id, credential_id, public_key, counter
+    SELECT user_id, credential_id, public_key, counter, created_at
     FROM simplewebauthn_credentials
   `;
 
@@ -173,12 +236,13 @@ async function migrate() {
           userId: old.user_id,
           publicKey: spki,
           counter: old.counter,
+          createdAt: old.created_at || new Date(),
         },
       });
 
-      console.log(`✅ Migrated credential for user ${old.user_id}`);
+      console.log(`Migrated credential for user ${old.user_id}`);
     } catch (err) {
-      console.error(`❌ Failed for user ${old.user_id}:`, err.message);
+      console.error(`Failed for user ${old.user_id}:`, err.message);
     }
   }
 }
@@ -187,15 +251,6 @@ migrate()
   .then(() =&gt; console.log('Migration complete'))
   .catch(console.error)
   .finally(() =&gt; prisma.$disconnect());</code></pre>
-
-      <div class="callout success">
-        <p class="callout-title">Verify after migration</p>
-        <p>
-          Ask a test user (e.g. <code>liora</code>) to log in with their
-          existing passkey. If <code>verifyLogin()</code> returns
-          <code>{ verified: true }</code>, the migration worked.
-        </p>
-      </div>
 
       <h2 id="rollback">Rollback plan</h2>
       <ol>

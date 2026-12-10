@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Svelte / SvelteKit — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Svelte and SvelteKit. Reactive stores, +page.svelte routes." />
+  <meta name="description" content="Use webauthn-passkey with Svelte and SvelteKit. First-party stores, actions, conditional UI." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -20,136 +20,136 @@
 
       <h1>Svelte / SvelteKit</h1>
       <p class="lead">
-        Svelte's store primitive pairs beautifully with async auth state.
-        Create a single passkey store, then import it anywhere.
+        The package ships a first-party Svelte wrapper at
+        <code>webauthn-passkey/svelte</code>. It provides
+        <code>passkeyStore()</code> for reactive state and
+        <code>conditionalMediation</code> as a Svelte action for passkey
+        autofill.
       </p>
 
       <h2 id="install">Installation</h2>
       <pre data-lang="bash"><code>npm install webauthn-passkey
-# or if starting fresh
-npm create svelte@latest my-app
-npm create vite@latest my-app -- --template svelte</code></pre>
+# Svelte is a peer dependency (you already have it)</code></pre>
 
       <h2 id="store">The passkey store</h2>
 
-      <pre data-lang="javascript"><code>// src/lib/passkey.js
-import { writable, get } from 'svelte/store';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
+      <pre data-lang="svelte"><code>&lt;script&gt;
+  import { passkeyStore } from 'webauthn-passkey/svelte';
 
-const client = new WebAuthnClient({
-  endpoints: {
-    registerOptions: (u) =&gt;
-      `/api/register/options?username=${encodeURIComponent(u)}`,
-    registerVerify: () =&gt; '/api/register/verify',
-    loginOptions: (u) =&gt;
-      `/api/login/options?username=${encodeURIComponent(u)}`,
-    loginVerify: () =&gt; '/api/login/verify',
-  },
-});
-
-function createAuthStore() {
-  const { subscribe, set, update } = writable({
-    user: null,
-    loading: false,
-    error: null,
+  const {
+    client,
+    register,
+    login,
+    loading,
+    error,
+    user,
+    authenticated,
+  } = passkeyStore({
+    endpoints: {
+      registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
+      loginVerify: () =&gt; '/api/login/verify',
+    },
   });
-
-  async function register(username, displayName = 'Liora Addo') {
-    update((s) =&gt; ({ ...s, loading: true, error: null }));
-    try {
-      const result = await client.register(username, displayName);
-      update((s) =&gt; ({ ...s, loading: false }));
-      return result;
-    } catch (e) {
-      update((s) =&gt; ({ ...s, loading: false, error: e.message }));
-      throw e;
-    }
-  }
-
-  async function login(username) {
-    update((s) =&gt; ({ ...s, loading: true, error: null }));
-    try {
-      const result = await client.login(username);
-      update((s) =&gt; ({
-        ...s,
-        loading: false,
-        user: { username: result.username },
-      }));
-      return result;
-    } catch (e) {
-      update((s) =&gt; ({ ...s, loading: false, error: e.message }));
-      throw e;
-    }
-  }
-
-  function logout() {
-    set({ user: null, loading: false, error: null });
-  }
-
-  return { subscribe, register, login, logout };
-}
-
-export const auth = createAuthStore();</code></pre>
-
-      <h2 id="component">Login component</h2>
-
-      <pre data-lang="html"><code>&lt;!-- src/routes/login/+page.svelte (SvelteKit) --&gt;
-&lt;script&gt;
-  import { auth } from '$lib/passkey';
 
   let username = 'liora';
   let status = '';
 
   async function handleRegister() {
-    status = 'Waiting for biometric prompt…';
+    status = 'Waiting…';
     try {
-      await auth.register(username, 'Liora Addo');
-      status = `✅ Passkey created for "${username}".`;
+      await register(username, 'Liora Addo');
+      status = `Passkey created for "${username}".`;
     } catch (e) {
       status = e.name === 'NotAllowedError'
-        ? 'Registration cancelled.'
-        : `❌ ${e.message}`;
+        ? 'Cancelled.'
+        : `Failed: ${e.message}`;
     }
   }
 
   async function handleLogin() {
-    status = 'Waiting for biometric prompt…';
+    status = 'Waiting…';
     try {
-      await auth.login(username);
-      status = '✅ Welcome back, Liora Addo!';
+      await login(username);
+      status = 'Welcome back, Liora Addo!';
     } catch (e) {
       status = e.name === 'NotAllowedError'
-        ? 'Login cancelled.'
-        : `❌ ${e.message}`;
+        ? 'Cancelled.'
+        : `Failed: ${e.message}`;
     }
   }
 &lt;/script&gt;
 
 &lt;div class="login-card"&gt;
   &lt;h1&gt;Passkey Auth&lt;/h1&gt;
-
   &lt;input
     bind:value={username}
     type="text"
-    placeholder="liora"
     autocomplete="username webauthn"
   /&gt;
-
-  &lt;button on:click={handleRegister}&gt;Create Passkey&lt;/button&gt;
-  &lt;button on:click={handleLogin}&gt;Sign In&lt;/button&gt;
-
-  {#if status}
-    &lt;p class="status"&gt;{status}&lt;/p&gt;
-  {/if}
+  &lt;button on:click={handleRegister} disabled={$loading}&gt;Create Passkey&lt;/button&gt;
+  &lt;button on:click={handleLogin} disabled={$loading}&gt;Sign In&lt;/button&gt;
+  {#if status}&lt;p&gt;{status}&lt;/p&gt;{/if}
 &lt;/div&gt;</code></pre>
+
+      <p><strong>Returns:</strong></p>
+      <table>
+        <thead><tr><th>Property</th><th>Type</th></tr></thead>
+        <tbody>
+          <tr><td><code>client</code></td><td><code>WebAuthnClient</code></td></tr>
+          <tr><td><code>register</code></td><td><code>(username, displayName?) =&gt; Promise</code></td></tr>
+          <tr><td><code>login</code></td><td><code>(username) =&gt; Promise</code></td></tr>
+          <tr><td><code>logout</code></td><td><code>() =&gt; void</code></td></tr>
+          <tr><td><code>loading</code></td><td><code>Writable&lt;boolean&gt;</code></td></tr>
+          <tr><td><code>error</code></td><td><code>Writable&lt;string | null&gt;</code></td></tr>
+          <tr><td><code>user</code></td><td><code>Writable&lt;string | null&gt;</code></td></tr>
+          <tr><td><code>authenticated</code></td><td><code>Readable&lt;boolean&gt;</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="conditional-ui">Conditional UI (passkey autofill)</h2>
+      <p>
+        Use the <code>conditionalMediation</code> action to attach passkey
+        autofill to the username input:
+      </p>
+
+      <pre data-lang="svelte"><code>&lt;script&gt;
+  import { passkeyStore, conditionalMediation } from 'webauthn-passkey/svelte';
+
+  const { client, login } = passkeyStore({ endpoints: { /* ... */ } });
+
+  let status = '';
+
+  function handleAutofill(result) {
+    status = 'Welcome back, ' + result.username;
+  }
+&lt;/script&gt;
+
+&lt;input
+  type="text"
+  autocomplete="username webauthn"
+  placeholder="liora"
+  use:conditionalMediation={{
+    client,
+    onCredential: handleAutofill,
+    onError: (err) =&gt; {
+      if (err.name !== 'AbortError') console.error(err);
+    },
+  }}
+/&gt;
+{#if status}&lt;p&gt;{status}&lt;/p&gt;{/if}</code></pre>
 
       <h2 id="sveltekit-backend">SvelteKit backend</h2>
       <p>
-        Use the Node adapter in a SvelteKit endpoint:
+        Use the Node adapter in a SvelteKit endpoint with all security
+        options:
       </p>
 
       <pre data-lang="javascript"><code>// src/routes/api/webauthn/[...path]/+server.js
-import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
+import {
+  WebAuthn, NodeAdapter, TrustStore,
+} from 'webauthn-passkey';
 import { PrismaStorage } from '$lib/PrismaStorage';
 
 const wa = new WebAuthn({
@@ -157,6 +157,12 @@ const wa = new WebAuthn({
   rpId: 'localhost',
   origin: 'http://localhost:5173',
   storage: new PrismaStorage(),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
 });
 
 const handler = new NodeAdapter(wa, { basePath: '/api/webauthn' }).handler();
@@ -167,10 +173,7 @@ export const GET = ({ request }) =&gt; {
       statusCode: 200,
       headers: {},
       body: '',
-      writeHead(code, headers) {
-        this.statusCode = code;
-        this.headers = headers;
-      },
+      writeHead(code, headers) { this.statusCode = code; this.headers = headers; },
       end(body) {
         this.body = body;
         resolve(new Response(this.body, {
@@ -187,7 +190,7 @@ export const POST = GET;</code></pre>
 
       <h2 id="next">Next steps</h2>
       <ul>
-        <li><a href="angular.html">Angular</a> — full-featured framework</li>
+        <li><a href="angular.html">Angular</a> — first-party service</li>
         <li><a href="solid.html">SolidJS</a> — fine-grained reactivity</li>
         <li><a href="../reference/storage.html">Storage backends</a></li>
       </ul>
@@ -201,7 +204,6 @@ export const POST = GET;</code></pre>
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

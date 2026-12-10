@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Testing — webauthn-passkey</title>
-  <meta name="description" content="Unit tests, integration tests, virtual authenticators, E2E testing for webauthn-passkey." />
+  <meta name="description" content="Unit tests, integration tests, virtual authenticators, E2E, fuzz, property-based, and conformance testing." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -18,20 +18,118 @@
 
       <h1>Testing</h1>
       <p class="lead">
-        Unit-test the storage adapter, integration-test the HTTP endpoints,
-        and use a virtual authenticator for full end-to-end tests.
+        Six layers of testing — from fast unit tests to a full virtual-authenticator
+        E2E in a real browser. Every layer catches bugs the others miss.
       </p>
 
-      <h2 id="library-tests">Running the library's own tests</h2>
-      <pre data-lang="bash"><code>npm test                    # unit tests
-npm run test:integration    # real HTTP E2E
-npm run test:all            # everything
-npm run coverage            # coverage report</code></pre>
+      <h2 id="layers">Testing layers</h2>
 
-      <h2 id="virtual-authenticator">Virtual authenticator (Playwright)</h2>
+      <table>
+        <thead><tr><th>Layer</th><th>Command</th><th>What it catches</th><th>Speed</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Unit</td>
+            <td><code>npm test</code></td>
+            <td>Logic bugs in isolation</td>
+            <td>~1 second</td>
+          </tr>
+          <tr>
+            <td>Integration</td>
+            <td><code>npm run test:integration</code></td>
+            <td>HTTP wiring, JSON shape, error propagation</td>
+            <td>~2 seconds</td>
+          </tr>
+          <tr>
+            <td>Property-based</td>
+            <td><code>npm run test:property</code></td>
+            <td>Edge cases you didn't think of</td>
+            <td>~5 seconds</td>
+          </tr>
+          <tr>
+            <td>TypeScript</td>
+            <td><code>npm run test:types</code></td>
+            <td>Type drift between JS and .d.ts</td>
+            <td>~3 seconds</td>
+          </tr>
+          <tr>
+            <td>E2E (browser)</td>
+            <td><code>npm run test:e2e</code></td>
+            <td>Real <code>navigator.credentials</code> integration</td>
+            <td>~15 seconds</td>
+          </tr>
+          <tr>
+            <td>Fuzz</td>
+            <td><code>npm run test:fuzz</code></td>
+            <td>Crashes, infinite loops, memory blowups</td>
+            <td>~30 minutes</td>
+          </tr>
+          <tr>
+            <td>Conformance</td>
+            <td><code>npm run test:conformance</code></td>
+            <td>W3C spec compliance</td>
+            <td>~2 seconds</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="run-all">Run everything</h2>
+
+      <pre data-lang="bash"><code>npm run verify          # lint + unit + types + build
+npm run test:all        # every test layer
+npm run coverage        # coverage report</code></pre>
+
+      <h2 id="unit">Unit tests</h2>
+
+      <p>
+        130+ tests using <code>node:test</code> (zero test-framework
+        dependencies). Run with <code>npm test</code>.
+      </p>
+
+      <pre data-lang="javascript"><code>// Example: verifying a full RSA registration + login flow
+test('full RS256 registration + login flow succeeds', async () =&gt; {
+  const wa = makeWA();
+  const credential = makeRSACredential();
+  const credentialId = crypto.randomBytes(16);
+
+  const regOpts = await wa.generateRegistrationOptions({ username: 'liora' });
+  const regResp = makeRegistrationResponse({
+    rpId: 'localhost',
+    origin: 'http://localhost:3000',
+    challenge: regOpts.publicKey.challenge,
+    credentialId,
+    credential,
+  });
+  await wa.verifyRegistration({
+    challengeKey: regOpts.challengeKey,
+    response: regResp,
+    username: 'liora',
+  });
+
+  const loginOpts = await wa.generateLoginOptions({ username: 'liora' });
+  const loginResp = makeAuthenticationResponse({
+    rpId: 'localhost',
+    origin: 'http://localhost:3000',
+    challenge: loginOpts.publicKey.challenge,
+    credentialId,
+    privateKey: credential.privateKey,
+    counter: 1,
+    alg: -257,
+  });
+  const result = await wa.verifyLogin({
+    challengeKey: loginOpts.challengeKey,
+    response: loginResp,
+    username: 'liora',
+  });
+
+  assert.equal(result.verified, true);
+});</code></pre>
+
+      <h2 id="e2e">E2E with a virtual authenticator</h2>
+
       <p>
         Chrome and Edge expose a virtual authenticator via the DevTools
-        Protocol. This lets you script the entire passkey flow headlessly:
+        Protocol. Playwright drives it, giving you a full end-to-end test in
+        a real browser.
       </p>
 
       <pre data-lang="javascript"><code>const { chromium } = require('playwright');
@@ -41,7 +139,7 @@ const page = await browser.newPage();
 const client = await page.context().newCDPSession(page);
 
 await client.send('WebAuthn.enable');
-const { authenticatorId } = await client.send('WebAuthn.addVirtualAuthenticator', {
+await client.send('WebAuthn.addVirtualAuthenticator', {
   options: {
     protocol: 'ctap2',
     transport: 'internal',
@@ -53,10 +151,77 @@ const { authenticatorId } = await client.send('WebAuthn.addVirtualAuthenticator'
 
 await page.goto('http://localhost:3000');
 await page.fill('#username', 'liora');
-await page.click('#register-btn');
-await page.click('#login-btn');</code></pre>
+await page.click('#register');
+await page.waitForSelector('#status.success');
 
-      <h2 id="unit-test">Unit-test your storage adapter</h2>
+await page.click('#login');
+await page.waitForSelector('#status.success');
+assert.match(await page.textContent('#status'), /welcome/i);</code></pre>
+
+      <p>
+        This is the strongest test — it exercises the actual
+        <code>navigator.credentials.create()</code> and
+        <code>navigator.credentials.get()</code> ceremonies. If this passes,
+        real users will succeed.
+      </p>
+
+      <h2 id="fuzz">Fuzz testing</h2>
+
+      <p>
+        Fuzz the CBOR, COSE, and Base64Url decoders with random bytes. Any
+        crash is a DoS vulnerability.
+      </p>
+
+      <pre data-lang="javascript"><code>const { fuzz } = require('@jazzer.js/core');
+const { Core } = require('../../src/core/Core');
+
+fuzz('Cbor.decode', (data) =&gt; {
+  try {
+    Core.cbor.decode(Buffer.from(data));
+  } catch {
+    // Expected for most random input — fuzzer only cares about crashes
+  }
+});</code></pre>
+
+      <p>
+        Run for 30 minutes in CI on every push. Any input that causes a crash
+        is saved as a regression test case.
+      </p>
+
+      <h2 id="property">Property-based testing</h2>
+
+      <p>
+        Verify invariants that must hold for <strong>all</strong> inputs. Uses
+        <code>fast-check</code> to generate hundreds of random cases.
+      </p>
+
+      <pre data-lang="javascript"><code>const fc = require('fast-check');
+
+test('base64url round-trips arbitrary bytes', () =&gt; {
+  fc.assert(
+    fc.property(fc.uint8Array({ maxLength: 1024 }), (bytes) =&gt; {
+      const encoded = Core.base64url.encode(Buffer.from(bytes));
+      const decoded = Core.base64url.decode(encoded);
+      return Buffer.compare(decoded, Buffer.from(bytes)) === 0;
+    }),
+    { numRuns: 500 }
+  );
+});</code></pre>
+
+      <h2 id="conformance">W3C conformance</h2>
+
+      <p>
+        Run the official W3C WebAuthn test vectors through the library's
+        verifier. Passing this proves spec compliance.
+      </p>
+
+      <pre data-lang="bash"><code># Download W3C vectors into test/conformance/vectors/
+git clone https://github.com/w3c/webauthn
+cp -r webauthn/verification-test-vectors/* test/conformance/vectors/
+
+npm run test:conformance</code></pre>
+
+      <h2 id="storage-testing">Testing your storage adapter</h2>
 
       <pre data-lang="javascript"><code>const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -71,105 +236,33 @@ test('saveUser creates user shell', async () =&gt; {
   assert.equal(user.username, 'liora');
 });
 
-test('saveCredential appends', async () =&gt; {
+test('consumeChallenge is atomic', async () =&gt; {
   const s = new MyStorage();
-  await s.saveCredential({
-    username: 'liora',
-    credentialId: crypto.randomBytes(16),
-    publicKey: Buffer.from('p'),
-    counter: 0,
-  });
-  const u = await s.getUserByUsername('liora');
-  assert.equal(u.credentials.length, 1);
+  await s.saveChallenge('k1', { challenge: 'c', expiresAt: Date.now() + 60000 });
+
+  // Two concurrent consumes — exactly one must succeed
+  const [a, b] = await Promise.all([
+    s.consumeChallenge('k1'),
+    s.consumeChallenge('k1'),
+  ]);
+  const winners = [a, b].filter(Boolean);
+  assert.equal(winners.length, 1, 'consumeChallenge must be atomic');
 });</code></pre>
 
-      <h2 id="integration">Integration-test your app</h2>
+      <h2 id="ci">CI matrix</h2>
 
-      <pre data-lang="javascript"><code>const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const http = require('http');
-const { WebAuthn, MemoryStorage, NodeAdapter } = require('webauthn-passkey');
-
-async function startServer() {
-  const wa = new WebAuthn({
-    rpName: 'Liora Addo',
-    rpId: 'localhost',
-    origin: 'http://localhost:0',
-    storage: new MemoryStorage(),
-  });
-  const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
-  const server = http.createServer(async (req, res) =&gt; {
-    if ((await handler(req, res)) === false) {
-      res.writeHead(404);
-      res.end();
-    }
-  });
-  await new Promise((r) =&gt; server.listen(0, r));
-  const port = server.address().port;
-  wa.origins = [`http://localhost:${port}`];
-  return { wa, server, port };
-}
-
-test('register + login flow', async () =&gt; {
-  const { server, port } = await startServer();
-  try {
-    const r1 = await fetch(`http://localhost:${port}/api/register/options?username=liora`);
-    const regOpts = await r1.json();
-    // ... build a real or virtual authenticator response
-  } finally {
-    server.close();
-  }
-});</code></pre>
-
-      <h2 id="mocking">Mocking navigator.credentials</h2>
-
-      <pre data-lang="javascript"><code>const { test, before } = require('node:test');
-const assert = require('node:assert/strict');
-
-global.atob = (s) =&gt; Buffer.from(s, 'base64').toString('binary');
-global.btoa = (s) =&gt; Buffer.from(s, 'binary').toString('base64');
-
-let WebAuthnClient;
-before(async () =&gt; {
-  ({ WebAuthnClient } = await import('../../src/frontend/WebAuthnClient.js'));
-});
-
-function installNavigator(credentials) {
-  Object.defineProperty(globalThis, 'navigator', {
-    value: { credentials },
-    writable: true,
-    configurable: true,
-  });
-}
-
-test('client.register calls create()', async () =&gt; {
-  installNavigator({
-    create: async () =&gt; ({
-      id: 'cred',
-      rawId: new Uint8Array([1]).buffer,
-      type: 'public-key',
-      response: {
-        clientDataJSON: new Uint8Array([2]).buffer,
-        attestationObject: new Uint8Array([3]).buffer,
-      },
-      getClientExtensionResults: () =&gt; ({}),
-    }),
-  });
-  // ... mock fetch, call client.register()
-});</code></pre>
-
-      <div class="callout warning">
-        <p class="callout-title">Node 21+ navigator is read-only</p>
-        <p>
-          Use <code>Object.defineProperty(globalThis, 'navigator', { value, writable: true, configurable: true })</code>
-          — plain assignment is silently ignored.
-        </p>
-      </div>
-
-      <h2 id="conformance">Conformance test vectors</h2>
+      <p>
+        Every push runs:
+      </p>
       <ul>
-        <li><a href="https://github.com/w3c/webauthn">w3c/webauthn</a> — spec and test vectors</li>
-        <li><a href="https://github.com/fido-alliance/conformance-test-tools-resources">FIDO Alliance conformance suite</a></li>
+        <li>Unit tests on Node 18, 20, 22 across Ubuntu, macOS, Windows</li>
+        <li>Integration tests on the same matrix</li>
+        <li>Property-based tests (500 runs each)</li>
+        <li>TypeScript declaration tests</li>
+        <li>Playwright E2E on Chrome</li>
+        <li>30-minute fuzz run</li>
+        <li>W3C conformance</li>
+        <li>Coverage report to Codecov</li>
       </ul>
 
       <footer class="footer">

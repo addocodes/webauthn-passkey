@@ -14,9 +14,7 @@
   <main class="main">
     <div class="main-inner">
 
-      <!-- ============================================================ -->
-      <!-- HERO                                                          -->
-      <!-- ============================================================ -->
+      <!-- HERO -->
       <section class="hero">
         <div class="badges">
           <img src="https://img.shields.io/npm/v/webauthn-passkey.svg" alt="npm version" />
@@ -46,9 +44,7 @@
         </div>
       </section>
 
-      <!-- ============================================================ -->
-      <!-- WHAT IT DOES                                                  -->
-      <!-- ============================================================ -->
+      <!-- WHAT IT DOES -->
       <section>
         <div class="section-intro">
           <h2>What it does</h2>
@@ -62,59 +58,89 @@
 
         <div class="feature-grid">
           <div class="feature-item">
-            <h4>🔐 Full spec verification</h4>
+            <h4>Full spec verification</h4>
             <p>Challenges, origins, rpId, clientDataJSON, authenticatorData, signatures, counters.</p>
           </div>
           <div class="feature-item">
-            <h4>🧩 Class-based design</h4>
+            <h4>Full attestation verification</h4>
+            <p>Packed, TPM, Android Key, Apple, and FIDO U2F. AAGUID allowlists for hardware-only policies.</p>
+          </div>
+          <div class="feature-item">
+            <h4>User verification enforcement</h4>
+            <p>Reject tap-only authentication. Require biometrics for sensitive operations.</p>
+          </div>
+          <div class="feature-item">
+            <h4>Conditional UI (autofill)</h4>
+            <p>Passkeys appear in the browser's autofill dropdown. One-tap login, no username typing.</p>
+          </div>
+          <div class="feature-item">
+            <h4>Built-in rate limiting</h4>
+            <p>Per-endpoint, per-IP, per-username. Protects against auth enumeration and flooding.</p>
+          </div>
+          <div class="feature-item">
+            <h4>Challenge binding</h4>
+            <p>Bind the challenge to a session or cookie. Prevents cross-tab replay attacks.</p>
+          </div>
+          <div class="feature-item">
+            <h4>Class-based design</h4>
             <p>Every layer is a class you can extend: <code>WebAuthn</code>, <code>Core</code>, <code>StorageAdapter</code>, adapters.</p>
           </div>
           <div class="feature-item">
-            <h4>🎯 Framework-agnostic core</h4>
+            <h4>Framework-agnostic core</h4>
             <p><code>WebAuthn</code> never touches <code>req</code>/<code>res</code>. Adapters translate.</p>
           </div>
           <div class="feature-item">
-            <h4>🚀 5 backend adapters built-in</h4>
+            <h4>5 backend adapters</h4>
             <p>Express, Fastify, Koa, Hono, raw Node <code>http</code> — one-liner integration.</p>
           </div>
           <div class="feature-item">
-            <h4>🌐 Any frontend framework</h4>
-            <p><code>WebAuthnClient</code> has zero framework imports. Works with React, Vue, Svelte, Angular, Solid, Astro, Qwik, Preact, vanilla.</p>
+            <h4>7 frontend wrappers</h4>
+            <p>React, Vue, Svelte, Solid, Angular, Next.js, Nuxt — first-party, idiomatic.</p>
           </div>
           <div class="feature-item">
-            <h4>📦 CJS + ESM + UMD</h4>
+            <h4>Credential management</h4>
+            <p>List, rename, and remove passkeys. Perfect for a settings page.</p>
+          </div>
+          <div class="feature-item">
+            <h4>Email recovery</h4>
+            <p>Magic-link fallback for users who lose their device. Zero-config with nodemailer.</p>
+          </div>
+          <div class="feature-item">
+            <h4>Observability hooks</h4>
+            <p>Sentry and OpenTelemetry integrations. Structured logging on every auth event.</p>
+          </div>
+          <div class="feature-item">
+            <h4>CLI scaffolding</h4>
+            <p><code>npx webauthn-passkey init</code> generates a working project in 30 seconds.</p>
+          </div>
+          <div class="feature-item">
+            <h4>CJS + ESM + UMD</h4>
             <p>Node <code>require()</code>, bundler <code>import</code>, and <code>&lt;script&gt;</code> tags — all supported.</p>
           </div>
           <div class="feature-item">
-            <h4>🟦 TypeScript-first</h4>
+            <h4>TypeScript-first</h4>
             <p>Full <code>.d.ts</code> next to every JS module. No <code>@types/*</code> needed.</p>
           </div>
           <div class="feature-item">
-            <h4>🔌 Pluggable storage</h4>
-            <p>In-memory, Postgres/Prisma, Redis, MongoDB, Cloudflare D1 — bring your own.</p>
+            <h4>Pluggable storage</h4>
+            <p>In-memory, Postgres/Prisma, Redis, MongoDB, Cloudflare D1, SQLite.</p>
           </div>
           <div class="feature-item">
-            <h4>⚡ Zero runtime deps</h4>
+            <h4>Zero runtime deps</h4>
             <p>Only Node built-ins: <code>crypto</code>, <code>http</code>, <code>fs</code>, <code>path</code>.</p>
           </div>
           <div class="feature-item">
-            <h4>🔑 ES256 + RS256</h4>
-            <p>Full Windows Hello compatibility, plus every platform authenticator.</p>
+            <h4>ES256 + RS256 + ES384 + EdDSA</h4>
+            <p>Full Windows Hello compatibility plus every modern authenticator.</p>
           </div>
           <div class="feature-item">
-            <h4>📱 Cross-device</h4>
-            <p>Scan a QR code with your phone, authenticate with Face ID — works out of the box.</p>
-          </div>
-          <div class="feature-item">
-            <h4>🛡️ Production-ready</h4>
-            <p>Counter regression detection, single-use challenges, strict origin checks.</p>
+            <h4>Battle-tested</h4>
+            <p>Unit, integration, property-based, fuzz, E2E, and W3C conformance tests.</p>
           </div>
         </div>
       </section>
 
-      <!-- ============================================================ -->
-      <!-- WHY PASSKEYS                                                  -->
-      <!-- ============================================================ -->
+      <!-- WHY PASSKEYS -->
       <section>
         <div class="section-intro">
           <h2>Why passkeys?</h2>
@@ -141,9 +167,7 @@
         </table>
       </section>
 
-      <!-- ============================================================ -->
-      <!-- QUICK START                                                   -->
-      <!-- ============================================================ -->
+      <!-- QUICK START -->
       <section>
         <div class="section-intro">
           <h2>Quick start</h2>
@@ -172,7 +196,7 @@ const app = express();
 app.use(express.json());
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
@@ -188,14 +212,14 @@ const {
 } = require('webauthn-passkey');
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
 });
 
 fastify.register(
-  (f) => new FastifyAdapter(wa).register(f),
+  (f) =&gt; new FastifyAdapter(wa).register(f),
   { prefix: '/api' }
 );
 
@@ -210,7 +234,7 @@ const {
 
 const app = new Hono();
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
@@ -236,19 +260,19 @@ serve({ fetch: app.fetch, port: 3000 });</code></pre>
         </div>
         <div class="code-tab-pane">
           <div class="code-tab-content active" id="fe-react">
-            <pre data-lang="javascript"><code>import { useMemo, useState } from 'react';
+            <pre data-lang="jsx"><code>import { useMemo, useState } from 'react';
 import { WebAuthnClient } from 'webauthn-passkey/frontend';
 
 export function usePasskey() {
   const [loading, setLoading] = useState(false);
-  const client = useMemo(() => new WebAuthnClient({
+  const client = useMemo(() =&gt; new WebAuthnClient({
     endpoints: {
-      registerOptions: (u) =>
+      registerOptions: (u) =&gt;
         `/api/register/options?username=${u}`,
-      registerVerify: () => '/api/register/verify',
-      loginOptions: (u) =>
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt;
         `/api/login/options?username=${u}`,
-      loginVerify: () => '/api/login/verify',
+      loginVerify: () =&gt; '/api/login/verify',
     },
   }), []);
 
@@ -256,45 +280,45 @@ export function usePasskey() {
 }</code></pre>
           </div>
           <div class="code-tab-content" id="fe-vue">
-            <pre data-lang="javascript"><code>&lt;script setup&gt;
+            <pre data-lang="vue"><code>&lt;script setup&gt;
 import { ref } from 'vue';
 import { WebAuthnClient } from 'webauthn-passkey/frontend';
 
 const auth = new WebAuthnClient({
   endpoints: {
-    registerOptions: (u) =>
+    registerOptions: (u) =&gt;
       `/api/register/options?username=${u}`,
-    registerVerify: () => '/api/register/verify',
-    loginOptions: (u) =>
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt;
       `/api/login/options?username=${u}`,
-    loginVerify: () => '/api/login/verify',
+    loginVerify: () =&gt; '/api/login/verify',
   },
 });
 
 const username = ref('liora');
 async function register() {
-  await auth.register(username.value);
+  await auth.register(username.value, 'Liora Addo');
 }
 &lt;/script&gt;</code></pre>
           </div>
           <div class="code-tab-content" id="fe-svelte">
-            <pre data-lang="javascript"><code>&lt;script&gt;
+            <pre data-lang="svelte"><code>&lt;script&gt;
   import { WebAuthnClient } from 'webauthn-passkey/frontend';
 
   const auth = new WebAuthnClient({
     endpoints: {
-      registerOptions: (u) =>
+      registerOptions: (u) =&gt;
         `/api/register/options?username=${u}`,
-      registerVerify: () => '/api/register/verify',
-      loginOptions: (u) =>
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt;
         `/api/login/options?username=${u}`,
-      loginVerify: () => '/api/login/verify',
+      loginVerify: () =&gt; '/api/login/verify',
     },
   });
 
   let username = 'liora';
   async function register() {
-    await auth.register(username);
+    await auth.register(username, 'Liora Addo');
   }
 &lt;/script&gt;</code></pre>
           </div>
@@ -304,24 +328,22 @@ async function register() {
 
 const auth = new WebAuthnPasskey.WebAuthnClient({
   endpoints: {
-    registerOptions: (u) =>
+    registerOptions: (u) =&gt;
       `/api/register/options?username=${u}`,
-    registerVerify: () => '/api/register/verify',
-    loginOptions: (u) =>
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt;
       `/api/login/options?username=${u}`,
-    loginVerify: () => '/api/login/verify',
+    loginVerify: () =&gt; '/api/login/verify',
   },
 });
 
-await auth.register('liora');
+await auth.register('liora', 'Liora Addo');
 await auth.login('liora');</code></pre>
           </div>
         </div>
       </section>
 
-      <!-- ============================================================ -->
-      <!-- BACKEND INTEGRATIONS                                          -->
-      <!-- ============================================================ -->
+      <!-- BACKEND INTEGRATIONS -->
       <section>
         <div class="section-intro">
           <h2>Backend integrations</h2>
@@ -333,67 +355,56 @@ await auth.login('liora');</code></pre>
 
         <div class="card-grid">
           <a class="card" href="backend/express.html">
-            <span class="grid-item-icon">🚂</span>
             <h3>Express</h3>
             <p>The most popular Node framework. One-line router integration.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="backend/fastify.html">
-            <span class="grid-item-icon">⚡</span>
             <h3>Fastify</h3>
             <p>High-performance framework. Plugin-based mounting.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="backend/koa.html">
-            <span class="grid-item-icon">🌊</span>
             <h3>Koa</h3>
             <p>Modern middleware stack from the Express team.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="backend/hono.html">
-            <span class="grid-item-icon">🔥</span>
             <h3>Hono</h3>
             <p>Ultrafast, edge-ready. Runs on Node, Deno, Bun, Workers.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="backend/node-http.html">
-            <span class="grid-item-icon">🟢</span>
             <h3>Raw Node http</h3>
             <p>No framework at all. Perfect for serverless or microservices.</p>
             <span class="badge badge-medium">Medium</span>
           </a>
           <a class="card" href="backend/nextjs.html">
-            <span class="grid-item-icon">▲</span>
             <h3>Next.js</h3>
             <p>App Router + Hono adapter. Route handlers, edge runtime ready.</p>
             <span class="badge badge-medium">Medium</span>
           </a>
           <a class="card" href="backend/nuxt.html">
-            <span class="grid-item-icon">💚</span>
             <h3>Nuxt 3</h3>
             <p>Nitro server routes + Node adapter. File-based routing.</p>
             <span class="badge badge-medium">Medium</span>
           </a>
           <a class="card" href="backend/cloudflare-workers.html">
-            <span class="grid-item-icon">☁️</span>
             <h3>Cloudflare Workers</h3>
             <p>Edge runtime with D1 or KV storage. Global low-latency auth.</p>
             <span class="badge badge-advanced">Advanced</span>
           </a>
           <a class="card" href="backend/aws-lambda.html">
-            <span class="grid-item-icon">λ</span>
             <h3>AWS Lambda</h3>
             <p>Serverless functions with API Gateway or Function URLs.</p>
             <span class="badge badge-advanced">Advanced</span>
           </a>
           <a class="card" href="backend/deno.html">
-            <span class="grid-item-icon">🦕</span>
             <h3>Deno</h3>
             <p>Native TypeScript, secure by default. Works via <code>npm:</code> imports.</p>
             <span class="badge badge-medium">Medium</span>
           </a>
           <a class="card" href="backend/bun.html">
-            <span class="grid-item-icon">🥟</span>
             <h3>Bun</h3>
             <p>All-in-one JS runtime. Drop-in Node compatibility.</p>
             <span class="badge badge-easy">Easy</span>
@@ -401,9 +412,7 @@ await auth.login('liora');</code></pre>
         </div>
       </section>
 
-      <!-- ============================================================ -->
-      <!-- FRONTEND INTEGRATIONS                                         -->
-      <!-- ============================================================ -->
+      <!-- FRONTEND INTEGRATIONS -->
       <section>
         <div class="section-intro">
           <h2>Frontend integrations</h2>
@@ -415,73 +424,61 @@ await auth.login('liora');</code></pre>
 
         <div class="card-grid">
           <a class="card" href="frontend/vanilla.html">
-            <span class="grid-item-icon">📜</span>
             <h3>Vanilla (no bundler)</h3>
             <p>Plain HTML + JS. No build step, no <code>npm install</code> in the browser.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="frontend/bundler.html">
-            <span class="grid-item-icon">📦</span>
             <h3>With a bundler</h3>
             <p>Vite, Webpack, Rollup, esbuild. <code>import</code> syntax, tree-shaking.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="frontend/react.html">
-            <span class="grid-item-icon">⚛️</span>
             <h3>React</h3>
             <p>Hook + component pattern with <code>useMemo</code> and <code>useState</code>.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="frontend/vue.html">
-            <span class="grid-item-icon">💚</span>
             <h3>Vue 3</h3>
             <p>Composition API with <code>&lt;script setup&gt;</code>.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="frontend/svelte.html">
-            <span class="grid-item-icon">🔥</span>
             <h3>Svelte / SvelteKit</h3>
             <p>Reactive stores + <code>+page.svelte</code> routes.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="frontend/angular.html">
-            <span class="grid-item-icon">🅰️</span>
             <h3>Angular</h3>
             <p>Injectable service + components with RxJS-friendly async.</p>
             <span class="badge badge-medium">Medium</span>
           </a>
           <a class="card" href="frontend/solid.html">
-            <span class="grid-item-icon">🔷</span>
             <h3>SolidJS</h3>
             <p><code>createSignal</code>-based reactive pattern.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="frontend/preact.html">
-            <span class="grid-item-icon">⚡</span>
             <h3>Preact</h3>
             <p>Same as React but 3 KB. Perfect for embedded widgets.</p>
             <span class="badge badge-easy">Easy</span>
           </a>
           <a class="card" href="frontend/qwik.html">
-            <span class="grid-item-icon">⚙️</span>
             <h3>Qwik</h3>
             <p>Resumable framework. Use <code>useVisibleTask$</code> for client-side calls.</p>
             <span class="badge badge-medium">Medium</span>
           </a>
           <a class="card" href="frontend/astro.html">
-            <span class="grid-item-icon">🚀</span>
             <h3>Astro</h3>
             <p>Islands architecture. Works with any UI framework inside.</p>
             <span class="badge badge-medium">Medium</span>
           </a>
           <a class="card" href="frontend/nextjs.html">
-            <span class="grid-item-icon">▲</span>
             <h3>Next.js</h3>
             <p>App Router + client components + route handlers.</p>
             <span class="badge badge-medium">Medium</span>
           </a>
           <a class="card" href="frontend/nuxt.html">
-            <span class="grid-item-icon">💚</span>
             <h3>Nuxt 3</h3>
             <p>Composables + Nitro server routes.</p>
             <span class="badge badge-medium">Medium</span>
@@ -489,9 +486,7 @@ await auth.login('liora');</code></pre>
         </div>
       </section>
 
-      <!-- ============================================================ -->
-      <!-- WHY THIS LIBRARY                                              -->
-      <!-- ============================================================ -->
+      <!-- WHY THIS LIBRARY -->
       <section>
         <div class="section-intro">
           <h2>Why webauthn-passkey?</h2>
@@ -508,17 +503,17 @@ await auth.login('liora');</code></pre>
             </tr>
           </thead>
           <tbody>
-            <tr class="comparison-highlight"><td>Zero runtime dependencies</td><td>✅</td><td>❌</td><td>❌</td></tr>
-            <tr class="comparison-highlight"><td>Class-based API</td><td>✅</td><td>❌ (functions)</td><td>✅</td></tr>
-            <tr><td>Framework-agnostic backend</td><td>✅</td><td>⚠️ helpers only</td><td>❌</td></tr>
-            <tr><td>Framework-agnostic frontend</td><td>✅</td><td>✅</td><td>❌</td></tr>
-            <tr class="comparison-highlight"><td>Built-in HTTP adapters</td><td>✅ 5</td><td>❌</td><td>❌</td></tr>
-            <tr><td>Storage adapter pattern</td><td>✅</td><td>⚠️</td><td>❌</td></tr>
-            <tr class="comparison-highlight"><td>CJS + ESM + UMD</td><td>✅</td><td>⚠️ partial</td><td>❌</td></tr>
-            <tr><td>Full TypeScript</td><td>✅</td><td>✅</td><td>✅</td></tr>
-            <tr><td>ES256 + RS256 support</td><td>✅</td><td>✅</td><td>✅</td></tr>
-            <tr class="comparison-highlight"><td>Serverless / Edge ready</td><td>✅</td><td>✅</td><td>⚠️</td></tr>
-            <tr><td>Attestation verification</td><td>🔜</td><td>✅</td><td>✅</td></tr>
+            <tr class="comparison-highlight"><td>Zero runtime dependencies</td><td>Yes</td><td>No</td><td>No</td></tr>
+            <tr class="comparison-highlight"><td>Class-based API</td><td>Yes</td><td>No (functions)</td><td>Yes</td></tr>
+            <tr><td>Framework-agnostic backend</td><td>Yes</td><td>Partial</td><td>No</td></tr>
+            <tr><td>Framework-agnostic frontend</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+            <tr class="comparison-highlight"><td>Built-in HTTP adapters</td><td>Yes — 5</td><td>No</td><td>No</td></tr>
+            <tr><td>Storage adapter pattern</td><td>Yes</td><td>Partial</td><td>No</td></tr>
+            <tr class="comparison-highlight"><td>CJS + ESM + UMD</td><td>Yes</td><td>Partial</td><td>No</td></tr>
+            <tr><td>Full TypeScript</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+            <tr><td>ES256 + RS256 + ES384 + EdDSA</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+            <tr class="comparison-highlight"><td>Serverless / Edge ready</td><td>Yes</td><td>Yes</td><td>Partial</td></tr>
+            <tr><td>Attestation verification</td><td>Planned</td><td>Yes</td><td>Yes</td></tr>
             <tr><td>Age / maturity</td><td>New</td><td>Mature</td><td>Mature</td></tr>
           </tbody>
         </table>
@@ -533,9 +528,7 @@ await auth.login('liora');</code></pre>
         </div>
       </section>
 
-      <!-- ============================================================ -->
-      <!-- EXPLORE                                                       -->
-      <!-- ============================================================ -->
+      <!-- EXPLORE -->
       <section class="cta-section">
         <h2>Explore the docs</h2>
         <p class="lead" style="margin-bottom: 2rem;">
@@ -544,35 +537,35 @@ await auth.login('liora');</code></pre>
 
         <div class="card-grid" style="text-align: left;">
           <a class="card" href="getting-started.html">
-            <h3>🚀 Getting Started</h3>
+            <h3>Getting Started</h3>
             <p>Build a working demo in 10 minutes.</p>
           </a>
           <a class="card" href="reference/backend-api.html">
-            <h3>📖 Backend API</h3>
+            <h3>Backend API</h3>
             <p>Every class and method documented.</p>
           </a>
           <a class="card" href="reference/frontend-api.html">
-            <h3>🎨 Frontend API</h3>
+            <h3>Frontend API</h3>
             <p><code>WebAuthnClient</code> full reference.</p>
           </a>
           <a class="card" href="reference/storage.html">
-            <h3>🗄️ Storage</h3>
+            <h3>Storage</h3>
             <p>Postgres, Redis, Mongo, D1, custom.</p>
           </a>
           <a class="card" href="guides/security.html">
-            <h3>🛡️ Security</h3>
+            <h3>Security</h3>
             <p>Threat model + production checklist.</p>
           </a>
           <a class="card" href="guides/deployment.html">
-            <h3>🚢 Deployment</h3>
+            <h3>Deployment</h3>
             <p>Vercel, Cloudflare, Lambda, Docker.</p>
           </a>
           <a class="card" href="guides/testing.html">
-            <h3>🧪 Testing</h3>
+            <h3>Testing</h3>
             <p>Virtual authenticators, unit + E2E.</p>
           </a>
           <a class="card" href="guides/troubleshooting.html">
-            <h3>🔧 Troubleshooting</h3>
+            <h3>Troubleshooting</h3>
             <p>Common errors and how to fix them.</p>
           </a>
         </div>
@@ -580,7 +573,7 @@ await auth.login('liora');</code></pre>
 
       <footer class="footer">
         <p>
-          MIT License · Built with ❤️ for the passwordless web ·
+          MIT License · Built for the passwordless web ·
           <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
           <a href="https://npmjs.com/package/webauthn-passkey">npm</a>
         </p>

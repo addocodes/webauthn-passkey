@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>E2E</title>
+  <style>
+    body { font-family: system-ui; max-width: 400px; margin: 2rem auto; }
+    input, button { width: 100%; padding: .5rem; margin: .25rem 0; font-size: 1rem; }
+    #status { padding: .5rem; margin-top: 1rem; border-radius: 4px; }
+    #status.success { background: #dafbe1; color: #1a7f37; }
+    #status.error { background: #ffebe9; color: #cf222e; }
+  </style>
+</head>
+<body>
+  <input id="username" value="liora" autocomplete="username webauthn">
+  <button id="register">Register</button>
+  <button id="login">Login</button>
+  <div id="status"></div>
+  <script src="/vendor/webauthn-passkey/frontend.umd.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

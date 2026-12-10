@@ -1,10 +1,20 @@
 class Cbor {
+  static MAX_DEPTH = 32;
+  static MAX_BYTE_LENGTH = 65536;
+
   static decode(buf) {
+    if (buf.length > Cbor.MAX_BYTE_LENGTH) {
+      throw new Error(`CBOR payload exceeds ${Cbor.MAX_BYTE_LENGTH} bytes`);
+    }
     return new Cbor.Decoder(buf).read();
   }
 
   static Decoder = class Decoder {
-    constructor(buf) { this.buf = buf; this.offset = 0; }
+    constructor(buf) {
+      this.buf = buf;
+      this.offset = 0;
+      this.depth = 0;
+    }
 
     _byte() { return this.buf[this.offset++]; }
 
@@ -28,28 +38,45 @@ class Cbor {
     }
 
     read() {
+      if (this.depth > Cbor.MAX_DEPTH) {
+        throw new Error(`CBOR nesting depth exceeds ${Cbor.MAX_DEPTH}`);
+      }
+      this.depth++;
+
       const first = this._byte();
       const mt = first >> 5;
       const ai = first & 0x1f;
+      let result;
+
       switch (mt) {
-        case 0: return this._uint(ai);
-        case 1: return -1 - this._uint(ai);
-        case 2: return this._bytes(this._uint(ai));
-        case 3: return this._bytes(this._uint(ai)).toString('utf8');
-        case 4: { const n = this._uint(ai); const a = []; for (let i = 0; i < n; i++) a.push(this.read()); return a; }
+        case 0: result = this._uint(ai); break;
+        case 1: result = -1 - this._uint(ai); break;
+        case 2: result = this._bytes(this._uint(ai)); break;
+        case 3: result = this._bytes(this._uint(ai)).toString('utf8'); break;
+        case 4: {
+          const n = this._uint(ai); const a = [];
+          for (let i = 0; i < n; i++) a.push(this.read());
+          result = a;
+          break;
+        }
         case 5: {
           const n = this._uint(ai); const m = {};
           for (let i = 0; i < n; i++) { const k = this.read(); m[k] = this.read(); }
-          return m;
+          result = m;
+          break;
         }
-        case 6: this._uint(ai); return this.read();
+        case 6: this._uint(ai); result = this.read(); break;
         case 7:
-          if (ai === 20) return false;
-          if (ai === 21) return true;
-          if (ai === 22) return null;
-          throw new Error('Unsupported CBOR simple value');
+          if (ai === 20) result = false;
+          else if (ai === 21) result = true;
+          else if (ai === 22) result = null;
+          else throw new Error('Unsupported CBOR simple value');
+          break;
         default: throw new Error('Unsupported CBOR major type');
       }
+
+      this.depth--;
+      return result;
     }
   };
 }

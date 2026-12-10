@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Angular — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Angular. Injectable services, RxJS-compatible, standalone components." />
+  <meta name="description" content="Use webauthn-passkey with Angular. First-party injectable service, RxJS-compatible, conditional UI." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -20,98 +20,49 @@
 
       <h1>Angular</h1>
       <p class="lead">
-        Wrap <code>WebAuthnClient</code> in an injectable service and use it
-        in any component. Works with both the modern standalone components
-        and the classic NgModule pattern.
+        The package ships a first-party Angular wrapper at
+        <code>webauthn-passkey/angular</code>. It provides an injectable
+        <code>PasskeyService</code> with loading/error state, plus helpers
+        for capabilities detection and conditional mediation.
       </p>
 
       <h2 id="install">Installation</h2>
       <pre data-lang="bash"><code>npm install webauthn-passkey
-# or if starting fresh
-ng new my-app --standalone</code></pre>
+# @angular/core is a peer dependency (you already have it)</code></pre>
 
-      <h2 id="service">The passkey service</h2>
+      <h2 id="service">Using the service</h2>
 
-      <pre data-lang="typescript"><code>// src/app/services/passkey.service.ts
-import { Injectable, signal } from '@angular/core';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
-
-@Injectable({ providedIn: 'root' })
-export class PasskeyService {
-  private client = new WebAuthnClient({
-    endpoints: {
-      registerOptions: (u) =&gt;
-        `/api/register/options?username=${encodeURIComponent(u)}`,
-      registerVerify: () =&gt; '/api/register/verify',
-      loginOptions: (u) =&gt;
-        `/api/login/options?username=${encodeURIComponent(u)}`,
-      loginVerify: () =&gt; '/api/login/verify',
-    },
-  });
-
-  loading = signal(false);
-  error = signal&lt;string | null&gt;(null);
-
-  async register(username: string, displayName = 'Liora Addo') {
-    this.loading.set(true);
-    this.error.set(null);
-    try {
-      return await this.client.register(username, displayName);
-    } catch (e: any) {
-      this.error.set(e.message);
-      throw e;
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
-  async login(username: string) {
-    this.loading.set(true);
-    this.error.set(null);
-    try {
-      return await this.client.login(username);
-    } catch (e: any) {
-      this.error.set(e.message);
-      throw e;
-    } finally {
-      this.loading.set(false);
-    }
-  }
-}</code></pre>
-
-      <h2 id="component">Login component</h2>
-
-      <pre data-lang="typescript"><code>// src/app/login/login.component.ts
+      <pre data-lang="javascript"><code>// src/app/login/login.component.ts
 import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { PasskeyService } from '../services/passkey.service';
+import { PasskeyService } from 'webauthn-passkey/angular';
 
 @Component({
   selector: 'app-login',
   standalone: true,
   imports: [FormsModule],
+  providers: [{
+    provide: PasskeyService,
+    useFactory: () =&gt; new PasskeyService({
+      endpoints: {
+        registerOptions: (u: string) =&gt; `/api/register/options?username=${u}`,
+        registerVerify: () =&gt; '/api/register/verify',
+        loginOptions: (u: string) =&gt; `/api/login/options?username=${u}`,
+        loginVerify: () =&gt; '/api/login/verify',
+      },
+    }),
+  }],
   template: `
     &lt;div class="login-card"&gt;
       &lt;h1&gt;Passkey Auth&lt;/h1&gt;
-
-      &lt;input
-        [(ngModel)]="username"
-        type="text"
-        placeholder="liora"
-        autocomplete="username webauthn"
-      /&gt;
-
-      &lt;button (click)="handleRegister()" [disabled]="passkey.loading()"&gt;
-        {{ passkey.loading() ? 'Waiting…' : 'Create Passkey' }}
+      &lt;input [(ngModel)]="username" type="text" autocomplete="username webauthn" /&gt;
+      &lt;button (click)="handleRegister()" [disabled]="passkey.loading"&gt;
+        {{ passkey.loading ? 'Waiting…' : 'Create Passkey' }}
       &lt;/button&gt;
-
-      &lt;button (click)="handleLogin()" [disabled]="passkey.loading()"&gt;
-        {{ passkey.loading() ? 'Waiting…' : 'Sign In' }}
+      &lt;button (click)="handleLogin()" [disabled]="passkey.loading"&gt;
+        {{ passkey.loading ? 'Waiting…' : 'Sign In' }}
       &lt;/button&gt;
-
-      @if (status()) {
-        &lt;p class="status"&gt;{{ status() }}&lt;/p&gt;
-      }
+      @if (status()) { &lt;p&gt;{{ status() }}&lt;/p&gt; }
     &lt;/div&gt;
   `,
 })
@@ -122,29 +73,25 @@ export class LoginComponent {
   constructor(public passkey: PasskeyService) {}
 
   async handleRegister() {
-    this.status.set('Waiting for biometric prompt…');
+    this.status.set('Waiting…');
     try {
       await this.passkey.register(this.username, 'Liora Addo');
-      this.status.set(`✅ Passkey created for "${this.username}".`);
+      this.status.set('Passkey created');
     } catch (e: any) {
       this.status.set(
-        e.name === 'NotAllowedError'
-          ? 'Registration cancelled.'
-          : `❌ ${e.message}`
+        e.name === 'NotAllowedError' ? 'Cancelled.' : `Failed: ${e.message}`
       );
     }
   }
 
   async handleLogin() {
-    this.status.set('Waiting for biometric prompt…');
+    this.status.set('Waiting…');
     try {
       await this.passkey.login(this.username);
-      this.status.set('✅ Welcome back, Liora Addo!');
+      this.status.set('Welcome back, Liora Addo!');
     } catch (e: any) {
       this.status.set(
-        e.name === 'NotAllowedError'
-          ? 'Login cancelled.'
-          : `❌ ${e.message}`
+        e.name === 'NotAllowedError' ? 'Cancelled.' : `Failed: ${e.message}`
       );
     }
   }
@@ -152,47 +99,74 @@ export class LoginComponent {
 
       <h2 id="rxjs">RxJS version</h2>
       <p>
-        If you prefer observables over signals:
+        If you prefer observables, use the <code>PasskeyRxService</code> from
+        the same subpath (or compose <code>PasskeyService</code> with
+        <code>from()</code>):
       </p>
 
-      <pre data-lang="typescript"><code>import { Injectable } from '@angular/core';
+      <pre data-lang="javascript"><code>import { Injectable } from '@angular/core';
 import { from, Observable, BehaviorSubject } from 'rxjs';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
+import { finalize } from 'rxjs/operators';
+import { PasskeyService } from 'webauthn-passkey/angular';
 
 @Injectable({ providedIn: 'root' })
 export class PasskeyRxService {
-  private client = new WebAuthnClient({
-    endpoints: {
-      registerOptions: (u) =&gt;
-        `/api/register/options?username=${encodeURIComponent(u)}`,
-      registerVerify: () =&gt; '/api/register/verify',
-      loginOptions: (u) =&gt;
-        `/api/login/options?username=${encodeURIComponent(u)}`,
-      loginVerify: () =&gt; '/api/login/verify',
-    },
-  });
-
+  private service = new PasskeyService({ endpoints: { /* ... */ } });
   loading$ = new BehaviorSubject(false);
 
   register(username: string, displayName = 'Liora Addo'): Observable&lt;any&gt; {
     this.loading$.next(true);
-    return from(this.client.register(username, displayName)).pipe(
+    return from(this.service.register(username, displayName)).pipe(
       finalize(() =&gt; this.loading$.next(false))
     );
   }
 
   login(username: string): Observable&lt;any&gt; {
     this.loading$.next(true);
-    return from(this.client.login(username)).pipe(
+    return from(this.service.login(username)).pipe(
       finalize(() =&gt; this.loading$.next(false))
     );
   }
 }</code></pre>
 
+      <h2 id="conditional-ui">Conditional UI (passkey autofill)</h2>
+      <p>
+        Attach the mediator to the username input in <code>ngAfterViewInit</code>:
+      </p>
+
+      <pre data-lang="javascript"><code>import { Component, ElementRef, ViewChild, AfterViewInit } from '@angular/core';
+import { PasskeyService } from 'webauthn-passkey/angular';
+
+@Component({
+  standalone: true,
+  template: `&lt;input #usernameInput type="text" autocomplete="username webauthn" /&gt;`,
+})
+export class LoginComponent implements AfterViewInit {
+  @ViewChild('usernameInput') inputRef!: ElementRef&lt;HTMLInputElement&gt;;
+
+  constructor(private passkey: PasskeyService) {}
+
+  async ngAfterViewInit() {
+    const caps = await this.passkey.detectCapabilities();
+    if (!caps.conditionalMediation) return;
+
+    const mediator = this.passkey.createConditionalMediator();
+    await mediator.listen({
+      input: this.inputRef.nativeElement,
+      onCredential: (result) =&gt; {
+        console.log('Welcome back,', result.username);
+      },
+      onError: (err) =&gt; {
+        if (err.name !== 'AbortError') console.error(err);
+      },
+    });
+  }
+}</code></pre>
+
       <h2 id="next">Next steps</h2>
       <ul>
-        <li><a href="react.html">React</a> — hooks pattern</li>
-        <li><a href="vue.html">Vue</a> — composables pattern</li>
+        <li><a href="react.html">React</a> — hooks</li>
+        <li><a href="vue.html">Vue</a> — composables</li>
         <li><a href="../guides/typescript.html">TypeScript guide</a></li>
       </ul>
 
@@ -205,7 +179,6 @@ export class PasskeyRxService {
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

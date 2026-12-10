@@ -22,33 +22,17 @@
       <p class="lead">
         Hono runs the same WebAuthn code on Node, Deno, Bun, Cloudflare
         Workers, Vercel Edge, AWS Lambda, and more. The
-        <code>HonoAdapter</code> mounts the four routes in one line — and
-        because Hono has zero dependencies, the whole auth stack stays
-        tiny.
+        <code>HonoAdapter</code> mounts the four routes in one line — plus
+        all the security, attestation, and credential management features
+        from the base <code>WebAuthn</code> class.
       </p>
 
-      <div class="callout info">
-        <p class="callout-title">🌐 One adapter, many runtimes</p>
-        <p>
-          If you deploy to multiple runtimes (e.g. Cloudflare in prod, Bun
-          locally), the same <code>HonoAdapter</code> code works everywhere.
-          That's Hono's superpower.
-        </p>
-      </div>
-
       <h2 id="install">Installation</h2>
-      <pre data-lang="bash"><code>npm install hono webauthn-passkey</code></pre>
-
-      <p>Plus a server for your runtime:</p>
-      <ul>
-        <li>Node: <code>npm install @hono/node-server</code></li>
-        <li>Deno: nothing extra</li>
-        <li>Bun: nothing extra</li>
-        <li>Cloudflare Workers: nothing extra (built into the runtime)</li>
-      </ul>
+      <pre data-lang="bash"><code>npm install hono webauthn-passkey
+# Plus a server for your runtime:
+# Node: @hono/node-server</code></pre>
 
       <h2 id="node">Node setup</h2>
-
       <pre data-lang="javascript"><code>const { Hono } = require('hono');
 const { serve } = require('@hono/node-server');
 const {
@@ -60,7 +44,7 @@ const {
 const app = new Hono();
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
@@ -68,64 +52,113 @@ const wa = new WebAuthn({
 
 new HonoAdapter(wa).mount(app, '/api');
 
-serve({ fetch: app.fetch, port: 3000 }, () => {
-  console.log('→ http://localhost:3000');
+serve({ fetch: app.fetch, port: 3000 });</code></pre>
+
+      <h2 id="security">Security options</h2>
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  attestation: 'direct',
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; console.log('login:', ctx.username),
+    onLoginFailure: async (ctx) =&gt; console.warn('fail:', ctx.error.message),
+  },
+});</code></pre>
+
+      <h2 id="attestation">Attestation</h2>
+      <pre data-lang="javascript"><code>const { TrustStore } = require('webauthn-passkey');
+
+const wa = new WebAuthn({
+  // ...
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  allowedAaguids: ['cb69481e8ff7403993ec0a2729a154a8'],
+});</code></pre>
+
+      <h2 id="credential-management">Credential management</h2>
+      <pre data-lang="javascript"><code>app.get('/api/passkeys', async (c) =&gt; {
+  return c.json(await wa.listCredentials({ username: c.get('user') }));
+});
+
+app.patch('/api/passkeys/:id', async (c) =&gt; {
+  const body = await c.req.json();
+  return c.json(await wa.renameCredential({
+    username: c.get('user'),
+    credentialId: c.req.param('id'),
+    name: body.name,
+  }));
+});
+
+app.delete('/api/passkeys/:id', async (c) =&gt; {
+  return c.json(await wa.removeCredential({
+    username: c.get('user'),
+    credentialId: c.req.param('id'),
+  }));
+});</code></pre>
+
+      <h2 id="recovery">Email recovery</h2>
+      <pre data-lang="javascript"><code>const { EmailRecovery } = require('webauthn-passkey');
+
+const recovery = new EmailRecovery({
+  storage: wa.storage,
+  sendEmail: async ({ to, subject, text, html }) =&gt; {
+    await resend.emails.send({ to, from: 'noreply@example.com', subject, text, html });
+  },
+  baseUrl: 'https://example.com',
+});
+
+app.post('/api/recovery/request', async (c) =&gt; {
+  const { username } = await c.req.json();
+  const user = await wa.storage.getUserByUsername(username);
+  return c.json(await recovery.issue({ username: user.username, email: user.email }));
+});
+
+app.get('/api/recovery/verify', async (c) =&gt; {
+  return c.json(await recovery.verify({ token: c.req.query('token') }));
 });</code></pre>
 
       <h2 id="deno">Deno setup</h2>
-
       <pre data-lang="javascript"><code>import { Hono } from 'npm:hono';
-import {
-  WebAuthn,
-  MemoryStorage,
-  HonoAdapter,
-} from 'npm:webauthn-passkey';
+import { WebAuthn, MemoryStorage, HonoAdapter } from 'npm:webauthn-passkey';
 
 const app = new Hono();
-
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:8000',
   storage: new MemoryStorage(),
 });
 
 new HonoAdapter(wa).mount(app, '/api');
-
 Deno.serve({ port: 8000 }, app.fetch);</code></pre>
 
       <h2 id="bun">Bun setup</h2>
-
       <pre data-lang="javascript"><code>import { Hono } from 'hono';
-import {
-  WebAuthn,
-  MemoryStorage,
-  HonoAdapter,
-} from 'webauthn-passkey';
+import { WebAuthn, MemoryStorage, HonoAdapter } from 'webauthn-passkey';
 
 const app = new Hono();
-
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
 });
 
 new HonoAdapter(wa).mount(app, '/api');
-
-export default {
-  port: 3000,
-  fetch: app.fetch,
-};</code></pre>
+export default { port: 3000, fetch: app.fetch };</code></pre>
 
       <h2 id="cloudflare">Cloudflare Workers setup</h2>
-
       <pre data-lang="javascript"><code>import { Hono } from 'hono';
-import {
-  WebAuthn,
-  HonoAdapter,
-} from 'webauthn-passkey';
+import { WebAuthn, HonoAdapter, TrustStore } from 'webauthn-passkey';
 import { D1Storage } from './storage/D1Storage';
 
 export default {
@@ -133,10 +166,14 @@ export default {
     const app = new Hono();
 
     const wa = new WebAuthn({
-      rpName: 'My App',
+      rpName: 'Liora Addo',
       rpId: 'example.com',
       origin: 'https://example.com',
       storage: new D1Storage(env.DB),
+      userVerification: 'required',
+      counterPolicy: 'strict',
+      attestation: 'direct',
+      trustStore: new TrustStore({ mode: 'auto' }),
     });
 
     new HonoAdapter(wa).mount(app, '/api');
@@ -144,63 +181,28 @@ export default {
   },
 };</code></pre>
 
-      <p>
-        Full Cloudflare walkthrough: <a href="cloudflare-workers.html">Cloudflare Workers</a>.
-      </p>
-
-      <h2 id="routes">Custom prefix</h2>
-
-      <pre data-lang="javascript"><code>new HonoAdapter(wa).mount(app, '/auth/webauthn');</code></pre>
-
-      <h2 id="middleware">Middleware</h2>
-
-      <pre data-lang="javascript"><code>// Apply to all WebAuthn routes
-app.use('/api/*', async (c, next) => {
-  // Rate limit, log, etc.
-  await next();
-});
-
-// Or globally
-app.use('*', async (c, next) => {
-  const start = Date.now();
-  await next();
-  console.log(c.req.method, c.req.path, Date.now() - start, 'ms');
-});</code></pre>
-
       <h2 id="error-handling">Error handling</h2>
-
       <pre data-lang="javascript"><code>const { WebAuthnError } = require('webauthn-passkey');
 
-app.onError((err, c) => {
+app.onError((err, c) =&gt; {
   if (err instanceof WebAuthnError) {
-    return c.json(
-      { error: err.message, code: err.code },
-      err.statusCode
-    );
+    if (err.retryAfter) c.header('Retry-After', String(err.retryAfter));
+    return c.json({ error: err.message, code: err.code }, err.statusCode);
   }
   console.error(err);
   return c.json({ error: 'Internal error' }, 500);
 });</code></pre>
 
       <h2 id="sessions">Session management</h2>
-      <p>
-        Hono has <code>hono/cookie</code> for signed cookies:
-      </p>
-
       <pre data-lang="javascript"><code>const { setCookie, getCookie, deleteCookie } = require('hono/cookie');
 
 const adapter = new HonoAdapter(wa);
-
-// Wrap loginVerify to set a cookie
 const originalLoginVerify = adapter.loginVerify.bind(adapter);
-adapter.loginVerify = async (c) => {
+adapter.loginVerify = async (c) =&gt; {
   const result = await originalLoginVerify(c);
   if (result?.verified) {
     setCookie(c, 'session', result.username, {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'Lax',
-      maxAge: 24 * 60 * 60,
+      httpOnly: true, secure: true, sameSite: 'Lax', maxAge: 86400,
     });
   }
   return result;
@@ -208,81 +210,57 @@ adapter.loginVerify = async (c) => {
 
 adapter.mount(app, '/api');
 
-// Session helper routes
-app.get('/api/me', (c) => {
+app.get('/api/me', (c) =&gt; {
   const username = getCookie(c, 'session');
   if (!username) return c.json({ error: 'Not logged in' }, 401);
   return c.json({ username });
 });
 
-app.post('/api/logout', (c) => {
+app.post('/api/logout', (c) =&gt; {
   deleteCookie(c, 'session');
   return c.json({ ok: true });
 });</code></pre>
 
-      <div class="callout warning">
-        <p class="callout-title">Signed cookies</p>
-        <p>
-          For production, use <code>hono/cookie</code>'s signed cookies
-          (<code>setSignedCookie</code>) so users can't tamper with the
-          session value.
-        </p>
-      </div>
-
       <h2 id="production">Production configuration</h2>
-
       <pre data-lang="javascript"><code>const { Hono } = require('hono');
 const { secureHeaders } = require('hono/secure-headers');
 const { cors } = require('hono/cors');
 const {
-  WebAuthn, HonoAdapter, WebAuthnError,
+  WebAuthn, HonoAdapter, WebAuthnError, TrustStore,
 } = require('webauthn-passkey');
 const { PrismaStorage } = require('./storage/PrismaStorage');
 
 const app = new Hono();
-
-// 1. Security headers
 app.use('*', secureHeaders());
+app.use('/api/*', cors({ origin: 'https://app.example.com', credentials: true }));
 
-// 2. CORS
-app.use('/api/*', cors({
-  origin: 'https://app.example.com',
-  credentials: true,
-}));
-
-// 3. Rate limiting (custom)
-const counts = new Map();
-app.use('/api/*', async (c, next) => {
-  const ip = c.req.header('cf-connecting-ip') || 'unknown';
-  const now = Date.now();
-  const entry = counts.get(ip) || { count: 0, reset: now + 60000 };
-  if (now > entry.reset) {
-    entry.count = 0;
-    entry.reset = now + 60000;
-  }
-  entry.count++;
-  counts.set(ip, entry);
-  if (entry.count > 20) {
-    return c.json({ error: 'Too many requests' }, 429);
-  }
-  await next();
-});
-
-// 4. WebAuthn core
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'example.com',
   origin: ['https://example.com', 'https://app.example.com'],
   storage: new PrismaStorage(),
-  challengeTimeout: 60000,
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    registerOptions: { windowMs: 60000, max: 10, keyBy: 'ip' },
+    registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+    loginOptions: { windowMs: 60000, max: 20, keyBy: 'ip+username' },
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; console.info('login_ok', ctx),
+    onLoginFailure: async (ctx) =&gt; console.warn('login_fail', ctx),
+  },
 });
 
-// 5. Mount routes
 new HonoAdapter(wa).mount(app, '/api');
 
-// 6. Error handler
-app.onError((err, c) => {
+app.onError((err, c) =&gt; {
   if (err instanceof WebAuthnError) {
+    if (err.retryAfter) c.header('Retry-After', String(err.retryAfter));
     return c.json({ error: err.message, code: err.code }, err.statusCode);
   }
   console.error(err);
@@ -291,8 +269,8 @@ app.onError((err, c) => {
 
       <h2 id="next">Next steps</h2>
       <ul>
-        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — deploy to the edge</li>
-        <li><a href="aws-lambda.html">AWS Lambda</a> — serverless deployment</li>
+        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — edge deployment</li>
+        <li><a href="aws-lambda.html">AWS Lambda</a> — serverless</li>
         <li><a href="bun.html">Bun</a> — all-in-one runtime</li>
         <li><a href="../reference/storage.html">Storage backends</a></li>
         <li><a href="../guides/deployment.html">Deployment guide</a></li>
@@ -307,7 +285,6 @@ app.onError((err, c) => {
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

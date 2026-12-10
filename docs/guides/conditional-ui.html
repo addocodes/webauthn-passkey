@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conditional UI (passkey autofill) — webauthn-passkey</title>
+  <meta name="description" content="Complete guide to passkey autofill in webauthn-passkey: setup, browser support, frameworks." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="conditional-ui.html">Guides</a><span class="sep">›</span>
+        Conditional UI
+      </p>
+
+      <h1>Conditional UI (passkey autofill)</h1>
+      <p class="lead">
+        The single biggest UX improvement in modern WebAuthn. When a registered
+        user focuses the username input, the browser suggests their passkeys in
+        the autofill dropdown. One tap → biometrics → logged in. No username
+        typing.
+      </p>
+
+      <h2 id="how-it-works">How it works</h2>
+      <ol>
+        <li>User focuses the username input</li>
+        <li>Browser shows a "Sign in with passkey" entry in its autofill dropdown</li>
+        <li>User picks a passkey</li>
+        <li>Browser invokes <code>navigator.credentials.get()</code> silently</li>
+        <li>Biometric prompt appears</li>
+        <li>Server verifies the assertion</li>
+        <li>User is logged in — no username typing, no submit button click</li>
+      </ol>
+
+      <div class="callout info">
+        <p class="callout-title">The single requirement</p>
+        <p>
+          The username input must have <code>autocomplete="username webauthn"</code>.
+          Without it, the browser won't offer the passkey picker.
+        </p>
+      </div>
+
+      <h2 id="vanilla">Vanilla JavaScript</h2>
+      <pre data-lang="javascript"><code>import {
+  WebAuthnClient,
+  ConditionalMediation,
+  Capabilities,
+} from 'webauthn-passkey/frontend';
+
+const auth = new WebAuthnClient({
+  endpoints: {
+    registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
+    loginVerify: () =&gt; '/api/login/verify',
+  },
+});
+
+const input = document.getElementById('username');
+const status = document.getElementById('status');
+
+(async () =&gt; {
+  const caps = await Capabilities.detect();
+  if (!caps.conditionalMediation) {
+    console.log('Conditional UI not available in this browser');
+    return;
+  }
+
+  const mediator = new ConditionalMediation(auth);
+  await mediator.listen({
+    input,
+    onCredential: (result) =&gt; {
+      status.textContent = 'Welcome back, ' + result.username;
+      window.location.href = '/dashboard';
+    },
+    onError: (err) =&gt; {
+      if (err.name !== 'AbortError') {
+        console.error('Autofill failed:', err);
+      }
+    },
+  });
+})();</code></pre>
+
+      <pre data-lang="html"><code>&lt;input
+  id="username"
+  type="text"
+  autocomplete="username webauthn"
+  placeholder="liora"
+/&gt;</code></pre>
+
+      <h2 id="react">React</h2>
+      <pre data-lang="jsx"><code>import { usePasskey, useConditionalMediation } from 'webauthn-passkey/react';
+
+export function LoginWithAutofill() {
+  const { client } = usePasskey({ endpoints: { /* ... */ } });
+
+  const { ref, supported, listening } = useConditionalMediation({
+    client,
+    onCredential: (result) =&gt; {
+      window.location.href = '/dashboard';
+    },
+    onError: (err) =&gt; {
+      if (err.name !== 'AbortError') console.error(err);
+    },
+  });
+
+  return (
+    &lt;form&gt;
+      &lt;input
+        ref={ref}
+        type="text"
+        autoComplete="username webauthn"
+        placeholder="liora"
+      /&gt;
+      {supported &amp;&amp; listening &amp;&amp; (
+        &lt;p&gt;Passkey autofill is active — click the dropdown arrow.&lt;/p&gt;
+      )}
+    &lt;/form&gt;
+  );
+}</code></pre>
+
+      <h2 id="vue">Vue 3</h2>
+      <pre data-lang="vue"><code>&lt;script setup&gt;
+import { usePasskey, useConditionalMediation } from 'webauthn-passkey/vue';
+
+const { client } = usePasskey({ endpoints: { /* ... */ } });
+
+const { inputRef, supported, listening } = useConditionalMediation({
+  client,
+  onCredential: (result) =&gt; {
+    window.location.href = '/dashboard';
+  },
+});
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;input
+    ref="inputRef"
+    type="text"
+    autocomplete="username webauthn"
+    placeholder="liora"
+  /&gt;
+  &lt;p v-if="supported &amp;&amp; listening"&gt;Passkey autofill is active.&lt;/p&gt;
+&lt;/template&gt;</code></pre>
+
+      <h2 id="svelte">Svelte</h2>
+      <pre data-lang="svelte"><code>&lt;script&gt;
+  import { passkeyStore, conditionalMediation } from 'webauthn-passkey/svelte';
+
+  const { client } = passkeyStore({ endpoints: { /* ... */ } });
+
+  function handleAutofill(result) {
+    window.location.href = '/dashboard';
+  }
+&lt;/script&gt;
+
+&lt;input
+  type="text"
+  autocomplete="username webauthn"
+  placeholder="liora"
+  use:conditionalMediation={{ client, onCredential: handleAutofill }}
+/&gt;</code></pre>
+
+      <h2 id="browser-support">Browser support</h2>
+      <table>
+        <thead><tr><th>Browser</th><th>Conditional UI since</th></tr></thead>
+        <tbody>
+          <tr><td>Chrome (desktop + Android)</td><td>108</td></tr>
+          <tr><td>Edge</td><td>108</td></tr>
+          <tr><td>Safari (macOS + iOS)</td><td>16</td></tr>
+          <tr><td>Firefox</td><td>119</td></tr>
+        </tbody>
+      </table>
+
+      <p>
+        Older browsers won't show the dropdown, but the manual flow (type
+        username → click Sign In) still works. The
+        <code>Capabilities.detect()</code> check ensures you don't try to
+        enable autofill where it's not supported.
+      </p>
+
+      <h2 id="debugging">Debugging</h2>
+      <p>If the passkey doesn't appear in the autofill dropdown:</p>
+      <ul>
+        <li>Check the input has <code>autocomplete="username webauthn"</code></li>
+        <li>Check <code>Capabilities.detect().conditionalMediation === true</code></li>
+        <li>Check <code>listener.listen()</code> was called and didn't throw</li>
+        <li>Check the user actually has a passkey registered for this origin</li>
+        <li>Check the browser's password manager is enabled (some enterprise policies block it)</li>
+        <li>Try in an Incognito window to rule out extension interference</li>
+      </ul>
+
+      <h2 id="combining">Combining with manual flow</h2>
+      <p>
+        Conditional UI is additive — it doesn't replace the manual flow. Keep
+        both:
+      </p>
+      <pre data-lang="javascript"><code>// Manual submit — works even without conditional UI
+form.addEventListener('submit', async (e) =&gt; {
+  e.preventDefault();
+  await auth.login(username.value);
+  window.location.href = '/dashboard';
+});
+
+// Conditional UI — enhances the experience when supported
+(async () =&gt; {
+  if (!(await Capabilities.detect()).conditionalMediation) return;
+  const mediator = new ConditionalMediation(auth);
+  await mediator.listen({
+    input: username,
+    onCredential: () =&gt; { window.location.href = '/dashboard'; },
+  });
+})();</code></pre>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

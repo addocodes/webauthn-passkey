@@ -27,36 +27,105 @@
       <table>
         <thead><tr><th>Threat</th><th>How it's stopped</th></tr></thead>
         <tbody>
-          <tr>
-            <td>Replay attacks</td>
-            <td>Challenges are 32 random bytes, single-use, time-limited</td>
-          </tr>
-          <tr>
-            <td>Phishing</td>
-            <td>Browser binds credentials to the origin; server verifies origin</td>
-          </tr>
-          <tr>
-            <td>MITM</td>
-            <td>Signatures cover <code>authData + sha256(clientDataJSON)</code></td>
-          </tr>
-          <tr>
-            <td>Origin spoofing</td>
-            <td><code>clientDataJSON.origin</code> is strictly checked</td>
-          </tr>
-          <tr>
-            <td>rpId mismatch</td>
-            <td><code>rpIdHash</code> checked against <code>sha256(rpId)</code></td>
-          </tr>
-          <tr>
-            <td>Cloned authenticators</td>
-            <td>Counter regression detection (when counters are non-zero)</td>
-          </tr>
-          <tr>
-            <td>Server breach → password dump</td>
-            <td>Only public keys are stored; no secrets to steal</td>
-          </tr>
+          <tr><td>Replay attacks</td><td>Challenges are 32 random bytes, single-use, time-limited, and atomically consumed</td></tr>
+          <tr><td>Phishing</td><td>Browser binds credentials to the origin; server verifies origin</td></tr>
+          <tr><td>MITM</td><td>Signatures cover <code>authData + sha256(clientDataJSON)</code></td></tr>
+          <tr><td>Origin spoofing</td><td><code>clientDataJSON.origin</code> is strictly checked</td></tr>
+          <tr><td>rpId mismatch</td><td><code>rpIdHash</code> checked against <code>sha256(rpId)</code></td></tr>
+          <tr><td>Cloned authenticators</td><td>Counter regression detection with configurable policy</td></tr>
+          <tr><td>Tap-only authentication</td><td>User verification enforcement (<code>userVerification: 'required'</code>)</td></tr>
+          <tr><td>Cross-tab challenge reuse</td><td>Challenge binding to cookie/session</td></tr>
+          <tr><td>Challenge flooding / enumeration</td><td>Built-in rate limiting on all four endpoints</td></tr>
+          <tr><td>CBOR-based DoS</td><td>Depth limit (32) and size limit (64 KB) on decoder</td></tr>
+          <tr><td>Software authenticators</td><td>Attestation verification with AAGUID allowlist</td></tr>
+          <tr><td>Server breach → password dump</td><td>Only public keys are stored; no secrets to steal</td></tr>
         </tbody>
       </table>
+
+      <h2 id="security-options">Security options</h2>
+      <p>
+        Every security control is available through the <code>WebAuthn</code>
+        constructor. Defaults are safe for consumer apps; production
+        deployments should enable more.
+      </p>
+
+      <h3>User verification</h3>
+      <pre data-lang="javascript"><code>new WebAuthn({
+  // ...
+  userVerification: 'required',   // reject tap-only
+});</code></pre>
+      <p>
+        When set to <code>'required'</code>, the server rejects any login
+        where <code>authData.flags.UV</code> is not set. Without this, users
+        can authenticate with just a tap on some authenticators (a
+        "possession-only" factor). Use it for banks, healthcare, admin panels.
+      </p>
+
+      <h3>Counter policy</h3>
+      <pre data-lang="javascript"><code>new WebAuthn({
+  // ...
+  counterPolicy: 'strict',   // 'relaxed' | 'strict' | 'reject-zero'
+});</code></pre>
+      <ul>
+        <li><code>'relaxed'</code> — allow iCloud Keychain and similar synced passkeys that always return 0</li>
+        <li><code>'strict'</code> — same as relaxed but logs every 0-to-0 transition</li>
+        <li><code>'reject-zero'</code> — reject any authenticator that always returns 0 (hardware-only deployment)</li>
+      </ul>
+
+      <h3>Challenge binding</h3>
+      <pre data-lang="javascript"><code>new WebAuthn({
+  // ...
+  challengeBinding: 'cookie',   // 'none' | 'cookie' | 'session' | 'both'
+});</code></pre>
+      <p>
+        Binds the challenge to a session or httpOnly cookie. Without binding,
+        an attacker who intercepts a <code>challengeKey</code> from one tab
+        could use it from another. With binding, the same cookie/session must
+        be present on both the options and verify requests.
+      </p>
+
+      <h3>Rate limiting</h3>
+      <pre data-lang="javascript"><code>new WebAuthn({
+  // ...
+  rateLimits: {
+    registerOptions: { windowMs: 60000, max: 10, keyBy: 'ip' },
+    registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+    loginOptions: { windowMs: 60000, max: 20, keyBy: 'ip+username' },
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+});</code></pre>
+      <p>
+        Built-in per-endpoint rate limiting. Memory store by default; pass
+        <code>rateLimitStore</code> for Redis in multi-worker deployments.
+      </p>
+
+      <h3>Attestation</h3>
+      <pre data-lang="javascript"><code>const { TrustStore } = require('webauthn-passkey');
+
+new WebAuthn({
+  // ...
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  allowedAaguids: ['cb69481e8ff7403993ec0a2729a154a8'],   // YubiKey 5
+  requireAttestation: true,
+});</code></pre>
+      <p>
+        Verifies that the credential was created by a specific authenticator
+        model, using the FIDO Metadata Service. Use for enterprise policies.
+      </p>
+
+      <h3>Observability</h3>
+      <pre data-lang="javascript"><code>const { sentryHooks } = require('webauthn-passkey/integrations/sentry');
+const Sentry = require('@sentry/node');
+
+new WebAuthn({
+  // ...
+  hooks: sentryHooks(Sentry),
+});</code></pre>
+      <p>
+        Six hooks fire on every lifecycle event. Useful for structured
+        logging, metrics, tracing, and SIEM alerts.
+      </p>
 
       <h2 id="not-protected">What this library does NOT protect against</h2>
 
@@ -64,90 +133,57 @@
         <li><strong>Compromised endpoints</strong> — if the user's device is infected, all bets are off</li>
         <li><strong>XSS</strong> — an attacker with XSS can call <code>navigator.credentials.get()</code></li>
         <li><strong>Session hijacking</strong> — you must implement session management</li>
-        <li><strong>Account recovery</strong> — if a user loses their passkey, recovery is your job</li>
-        <li><strong>Rate limiting</strong> — flood protection is your responsibility</li>
-        <li><strong>Attestation trust</strong> — <code>attestation: 'none'</code> by default</li>
-        <li><strong>Sign counter support</strong> — not all authenticators return meaningful counters</li>
+        <li><strong>Account recovery</strong> — if a user loses their passkey, recovery is your job (though <code>EmailRecovery</code> helps)</li>
+        <li><strong>Rate limiting beyond the four endpoints</strong> — the built-in limiter only covers auth; add your own for other routes</li>
+        <li><strong>Attestation when <code>attestation: 'none'</code></strong> — the default skips verification</li>
       </ul>
 
       <h2 id="checklist">Production checklist</h2>
 
       <h3>Transport</h3>
       <ul>
-        <li>✅ Serve over HTTPS with valid certificate</li>
-        <li>✅ Use HSTS: <code>Strict-Transport-Security: max-age=31536000; includeSubDomains</code></li>
-        <li>✅ Secure cookies: <code>Secure; HttpOnly; SameSite=Lax</code></li>
+        <li>Serve over HTTPS with valid certificate</li>
+        <li>HSTS: <code>Strict-Transport-Security: max-age=31536000; includeSubDomains</code></li>
+        <li>Secure cookies: <code>Secure; HttpOnly; SameSite=Lax</code></li>
       </ul>
 
       <h3>Configuration</h3>
       <ul>
-        <li>✅ <code>rpId</code> is the registrable domain (e.g. <code>example.com</code>)</li>
-        <li>✅ <code>origin</code> is an exact match (no trailing slash)</li>
-        <li>✅ Use an array for dev + prod</li>
-        <li>✅ <code>challengeTimeout</code> is 60s–120s</li>
+        <li><code>rpId</code> is the registrable domain (e.g. <code>example.com</code>)</li>
+        <li><code>origin</code> is an exact match (no trailing slash)</li>
+        <li>Use an array for dev + prod</li>
+        <li><code>challengeTimeout</code> is 60s–120s</li>
+        <li><code>userVerification: 'required'</code> for sensitive apps</li>
+        <li><code>counterPolicy: 'strict'</code> or <code>'reject-zero'</code></li>
+        <li><code>challengeBinding: 'cookie'</code> or <code>'both'</code></li>
+        <li><code>rateLimits</code> configured for all four endpoints</li>
       </ul>
 
       <h3>Storage</h3>
       <ul>
-        <li>✅ Use <strong>persistent</strong> storage (Postgres, Redis, Mongo) — not <code>MemoryStorage</code></li>
-        <li>✅ Store credential IDs and public keys as binary (<code>BYTEA</code>, <code>Buffer</code>)</li>
-        <li>✅ Set TTL on challenges</li>
-        <li>✅ Use transactions for challenge consumption</li>
-        <li>✅ Back up the database</li>
+        <li>Use persistent storage (not <code>MemoryStorage</code>)</li>
+        <li>Store credential IDs and public keys as binary</li>
+        <li>Set TTL on challenges</li>
+        <li><strong><code>consumeChallenge</code> MUST be atomic</strong> — see the storage adapter docs</li>
+        <li>Back up the database</li>
       </ul>
 
       <h3>Sessions</h3>
       <ul>
-        <li>✅ Rotate the session ID after successful login</li>
-        <li>✅ Set a reasonable session lifetime (1h–24h)</li>
-        <li>✅ Invalidate sessions on logout</li>
-        <li>✅ Use <code>SameSite=Lax</code> or <code>Strict</code> cookies</li>
-      </ul>
-
-      <h3>Rate limiting</h3>
-      <ul>
-        <li>✅ Rate-limit <code>/register/options</code> per IP (e.g. 10/min)</li>
-        <li>✅ Rate-limit <code>/login/options</code> per user/IP</li>
-        <li>✅ Rate-limit <code>/login/verify</code> aggressively (5/min)</li>
-        <li>✅ Consider CAPTCHA for repeated failures</li>
+        <li>Rotate the session ID after successful login</li>
+        <li>Reasonable session lifetime (1h–24h)</li>
+        <li>Invalidate sessions on logout</li>
+        <li><code>SameSite=Lax</code> or <code>Strict</code> cookies</li>
       </ul>
 
       <h3>Monitoring</h3>
       <ul>
-        <li>✅ Log all <code>COUNTER_REGRESSION</code> events</li>
-        <li>✅ Log origin/rpId mismatches</li>
-        <li>✅ Alert on spikes in login failures</li>
-        <li>✅ Watch for <code>UNKNOWN_CREDENTIAL</code> spikes (enumeration attempts)</li>
-      </ul>
-
-      <h2 id="multi-origin">Multi-origin support</h2>
-      <pre data-lang="javascript"><code>new WebAuthn({
-  rpName: 'Liora Addo',
-  rpId: 'example.com',
-  origin: [
-    'http://localhost:3000',
-    'https://staging.example.com',
-    'https://example.com',
-  ],
-  storage,
-});</code></pre>
-
-      <div class="callout warning">
-        <p class="callout-title">rpId must be consistent</p>
-        <p>
-          Never change <code>rpId</code> in production — existing passkeys
-          will stop working. If you must migrate, keep the parent domain
-          registered.
-        </p>
-      </div>
-
-      <h2 id="xss">XSS considerations</h2>
-      <p>An XSS on your origin can trigger passkey prompts. Mitigations:</p>
-      <ul>
-        <li>Use <strong>Content Security Policy</strong> (CSP)</li>
-        <li>Never inject user-controlled HTML</li>
-        <li>Set <code>Cross-Origin-Opener-Policy: same-origin</code></li>
-        <li>Set <code>Cross-Origin-Embedder-Policy: require-corp</code></li>
+        <li>Log all <code>COUNTER_REGRESSION</code> events</li>
+        <li>Log origin/rpId mismatches</li>
+        <li>Alert on spikes in login failures</li>
+        <li>Watch for <code>UNKNOWN_CREDENTIAL</code> spikes (enumeration attempts)</li>
+        <li>Alert on <code>RATE_LIMITED</code> clusters (attack detection)</li>
+        <li>Track <code>ATTESTATION_FAILED</code> (potential hardware attacks)</li>
       </ul>
 
       <h2 id="crypto">Cryptographic details</h2>
@@ -155,12 +191,16 @@
         <thead><tr><th>Operation</th><th>Algorithm</th></tr></thead>
         <tbody>
           <tr><td>Challenge generation</td><td>32 random bytes from <code>crypto.randomBytes()</code></td></tr>
-          <tr><td>Public key</td><td>P-256 ECDSA (ES256) or RSA (RS256)</td></tr>
-          <tr><td>Signature verification</td><td><code>crypto.verify('sha256', data, key, sig)</code></td></tr>
-          <tr><td>Hash</td><td>SHA-256</td></tr>
+          <tr><td>Public key (ES256)</td><td>P-256 ECDSA + SHA-256</td></tr>
+          <tr><td>Public key (ES384)</td><td>P-384 ECDSA + SHA-384</td></tr>
+          <tr><td>Public key (RS256)</td><td>RSA PKCS#1 v1.5 + SHA-256</td></tr>
+          <tr><td>Public key (EdDSA)</td><td>Ed25519</td></tr>
+          <tr><td>Signature verification</td><td><code>crypto.verify()</code> with algorithm-specific encoding</td></tr>
+          <tr><td>Hash</td><td>SHA-256 / SHA-384</td></tr>
           <tr><td>Encoding</td><td>base64url (RFC 4648)</td></tr>
-          <tr><td>CBOR</td><td>RFC 8949 subset</td></tr>
-          <tr><td>COSE key</td><td>RFC 8152 EC2 P-256 or RSA</td></tr>
+          <tr><td>CBOR</td><td>RFC 8949 subset, depth-limited to 32</td></tr>
+          <tr><td>COSE key</td><td>RFC 8152 EC2, RSA, OKP</td></tr>
+          <tr><td>Attestation</td><td>FIDO packed, TPM, Android Key, Apple, FIDO U2F</td></tr>
         </tbody>
       </table>
 

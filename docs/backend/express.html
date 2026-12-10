@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Express — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Express. Router integration, custom base paths, error handling, session management, production patterns." />
+  <meta name="description" content="Use webauthn-passkey with Express. Router integration, attestation, rate limiting, hooks, credential management." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -22,14 +22,14 @@
       <p class="lead">
         The <code>ExpressAdapter</code> mounts the four WebAuthn endpoints as an
         Express Router. One line of integration, full control over paths,
-        middleware, and error handling. Works identically with Express 4 and 5.
+        middleware, error handling, attestation, rate limiting, and hooks.
       </p>
 
       <div class="callout info">
-        <p class="callout-title">📦 What you need</p>
+        <p class="callout-title">What you need</p>
         <p>
           <code>express</code> (v4 or v5) and <code>webauthn-passkey</code>.
-          No other dependencies. The adapter is included in the package.
+          The adapter is included in the package.
         </p>
       </div>
 
@@ -38,8 +38,7 @@
 
       <h2 id="basic">Basic setup</h2>
       <p>
-        The simplest Express integration. Four lines of WebAuthn setup, one
-        line to mount the router.
+        Four lines of WebAuthn setup, one line to mount the router.
       </p>
 
       <pre data-lang="javascript"><code>const express = require('express');
@@ -54,10 +53,10 @@ app.use(express.json());
 
 // 1. Configure the WebAuthn core
 const wa = new WebAuthn({
-  rpName: 'My App',                 // shown in the browser prompt
-  rpId: 'localhost',                // registrable domain (no port, no protocol)
-  origin: 'http://localhost:3000',  // exact page origin
-  storage: new MemoryStorage(),     // use Postgres/Redis in production
+  rpName: 'Liora Addo',
+  rpId: 'localhost',
+  origin: 'http://localhost:3000',
+  storage: new MemoryStorage(),
 });
 
 // 2. Mount the four API routes at /api
@@ -76,10 +75,221 @@ app.listen(3000);</code></pre>
         </tbody>
       </table>
 
+      <h2 id="security">Security options</h2>
+      <p>
+        Production-ready security controls are enabled by passing options to
+        the <code>WebAuthn</code> constructor:
+      </p>
+
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  // Require biometrics (reject tap-only authentication)
+  userVerification: 'required',
+
+  // Reject cloned authenticators; allow iCloud Keychain (returns 0)
+  counterPolicy: 'relaxed',        // or 'strict' | 'reject-zero'
+
+  // Bind challenge to the session/cookie (prevents cross-tab replay)
+  challengeBinding: 'cookie',      // or 'none' | 'session' | 'both'
+
+  // Per-endpoint rate limits (built in)
+  rateLimits: {
+    registerOptions: { windowMs: 60000, max: 10, keyBy: 'ip' },
+    registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+    loginOptions: { windowMs: 60000, max: 20, keyBy: 'ip+username' },
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+
+  // Full attestation verification (see the attestation section below)
+  attestation: 'direct',           // 'none' | 'indirect' | 'direct' | 'enterprise'
+  allowedAaguids: [],              // empty = allow all
+  requireAttestation: false,
+
+  // Observability hooks
+  hooks: {
+    onLoginSuccess: async (ctx) => {
+      console.log('Login:', ctx.username, ctx.algorithm, ctx.durationMs + 'ms');
+    },
+    onLoginFailure: async (ctx) => {
+      console.error('Login failed:', ctx.username, ctx.error.message);
+    },
+  },
+});</code></pre>
+
+      <h3>What each option does</h3>
+      <table>
+        <thead><tr><th>Option</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><code>userVerification</code></td>
+            <td>
+              <code>'required'</code> rejects logins where the user tapped but
+              didn't verify with biometrics. Use for banks, healthcare, admin
+              panels. Default: <code>'preferred'</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><code>counterPolicy</code></td>
+            <td>
+              <code>'relaxed'</code> allows authenticators that always return 0
+              (iCloud Keychain). <code>'reject-zero'</code> requires hardware
+              that increments the counter. Default: <code>'relaxed'</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><code>challengeBinding</code></td>
+            <td>
+              <code>'cookie'</code> sets an httpOnly cookie with
+              <code>sha256(challengeKey)</code> when options are issued.
+              Verify requires both <code>challengeKey</code> and the cookie.
+              Prevents one tab from stealing another tab's challenge.
+            </td>
+          </tr>
+          <tr>
+            <td><code>rateLimits</code></td>
+            <td>
+              Built-in per-endpoint rate limiter. Throws
+              <code>RATE_LIMITED</code> with a <code>Retry-After</code> header
+              when exceeded. Memory store by default; pass
+              <code>rateLimitStore</code> for Redis.
+            </td>
+          </tr>
+          <tr>
+            <td><code>attestation</code></td>
+            <td>
+              <code>'none'</code> skips attestation (fastest).
+              <code>'direct'</code> verifies the full attestation statement
+              (packed, tpm, apple, android-key, fido-u2f).
+            </td>
+          </tr>
+          <tr>
+            <td><code>hooks</code></td>
+            <td>
+              Async lifecycle callbacks for observability. Six hooks:
+              <code>onRegistrationAttempt</code>, <code>onRegistrationSuccess</code>,
+              <code>onRegistrationFailure</code>, <code>onLoginAttempt</code>,
+              <code>onLoginSuccess</code>, <code>onLoginFailure</code>.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="attestation">Attestation</h2>
+      <p>
+        Attestation proves which authenticator model created the credential.
+        Useful for enterprise policies ("only YubiKey 5") or hardware-only
+        deployments.
+      </p>
+
+      <pre data-lang="javascript"><code>const { TrustStore } = require('webauthn-passkey');
+
+const wa = new WebAuthn({
+  // ... other options
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),   // loads FIDO MDS roots
+  allowedAaguids: [
+    'cb69481e8ff7403993ec0a2729a154a8',   // YubiKey 5 NFC
+    'fa2b99dc9e3942578f9229f12e9b52f8',   // Feitian ePass FIDO
+  ],
+  requireAttestation: true,                       // reject authenticators without attestation
+});</code></pre>
+
+      <p>Supported formats:</p>
+      <table>
+        <thead><tr><th>Format</th><th>Used by</th></tr></thead>
+        <tbody>
+          <tr><td><code>packed</code></td><td>YubiKey, Android, most hardware keys</td></tr>
+          <tr><td><code>tpm</code></td><td>Windows Hello TPMs</td></tr>
+          <tr><td><code>android-key</code></td><td>Android Keystore</td></tr>
+          <tr><td><code>apple</code></td><td>iCloud Keychain, Touch ID</td></tr>
+          <tr><td><code>fido-u2f</code></td><td>Legacy U2F keys</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="credential-management">Credential management</h2>
+      <p>
+        Users with multiple passkeys need a settings page. Three methods
+        handle the whole lifecycle:
+      </p>
+
+      <pre data-lang="javascript"><code>// List all passkeys for a user
+app.get('/api/passkeys', async (req, res) => {
+  const passkeys = await wa.listCredentials({ username: req.session.user });
+  res.json(passkeys);
+  // → [{ id, createdAt, lastUsedAt, deviceName, backupEligible, aaguid }]
+});
+
+// Rename a passkey ("MacBook Pro")
+app.patch('/api/passkeys/:id', async (req, res) => {
+  const result = await wa.renameCredential({
+    username: req.session.user,
+    credentialId: req.params.id,
+    name: req.body.name,
+  });
+  res.json(result);
+});
+
+// Remove a passkey
+app.delete('/api/passkeys/:id', async (req, res) => {
+  const result = await wa.removeCredential({
+    username: req.session.user,
+    credentialId: req.params.id,
+  });
+  res.json(result);
+});</code></pre>
+
+      <div class="callout warning">
+        <p class="callout-title">Storage must support management methods</p>
+        <p>
+          These methods require <code>listCredentials</code>,
+          <code>renameCredential</code>, and <code>removeCredential</code> on
+          your storage adapter. <code>MemoryStorage</code> supports all three.
+          Prisma, Redis, Mongo, and D1 storage subclasses support them in the
+          reference implementations.
+        </p>
+      </div>
+
+      <h2 id="recovery">Email recovery</h2>
+      <p>
+        If a user loses their device, provide an email fallback.
+      </p>
+
+      <pre data-lang="javascript"><code>const { EmailRecovery } = require('webauthn-passkey');
+const nodemailer = require('nodemailer');
+
+const recovery = new EmailRecovery({
+  storage: wa.storage,
+  sendEmail: async ({ to, subject, text, html }) => {
+    await nodemailer.createTransport({ /* ... */ }).sendMail({
+      from: 'noreply@example.com',
+      to, subject, text, html,
+    });
+  },
+  baseUrl: 'https://example.com',
+});
+
+// User clicks "Forgot passkey" → sends email
+app.post('/api/recovery/request', async (req, res) => {
+  const user = await wa.storage.getUserByUsername(req.body.username);
+  await recovery.issue({ username: user.username, email: user.email });
+  res.json({ sent: true });
+});
+
+// User clicks the link → verify token
+app.get('/api/recovery/verify', async (req, res) => {
+  const { verified, username } = await recovery.verify({ token: req.query.token });
+  if (verified) req.session.user = username;
+  res.redirect('/dashboard');
+});</code></pre>
+
       <h2 id="custom-path">Custom base path</h2>
       <p>
-        If <code>/api</code> is already taken or you want a different namespace,
-        pass a different path:
+        If <code>/api</code> is already taken or you want a different
+        namespace, pass a different path:
       </p>
 
       <pre data-lang="javascript"><code>app.use(
@@ -97,8 +307,8 @@ app.listen(3000);</code></pre>
 
       <h2 id="middleware">Adding middleware</h2>
       <p>
-        Because the adapter returns a standard Express Router, you can mount
-        middleware around it — rate limiting, authentication, logging:
+        The adapter returns a standard Express Router, so you can layer any
+        middleware on top:
       </p>
 
       <pre data-lang="javascript"><code>const rateLimit = require('express-rate-limit');
@@ -111,16 +321,6 @@ const authLimiter = rateLimit({
 
 app.use('/api', authLimiter, new ExpressAdapter(wa).router(express));</code></pre>
 
-      <p>Or per-route:</p>
-      <pre data-lang="javascript"><code>const adapter = new ExpressAdapter(wa);
-const router = adapter.router(express);
-
-// Apply the limiter only to verify endpoints
-router.use('/register/verify', authLimiter);
-router.use('/login/verify', authLimiter);
-
-app.use('/api', router);</code></pre>
-
       <h2 id="error-handling">Error handling</h2>
       <p>
         All WebAuthn failures surface as a <code>WebAuthnError</code> with a
@@ -132,6 +332,7 @@ app.use('/api', router);</code></pre>
 
 app.use((err, req, res, next) => {
   if (err instanceof WebAuthnError) {
+    if (err.retryAfter) res.set('Retry-After', err.retryAfter);
     return res.status(err.statusCode).json({
       error: err.message,
       code: err.code,
@@ -140,28 +341,34 @@ app.use((err, req, res, next) => {
   next(err);
 });</code></pre>
 
-      <p>Common codes you'll see:</p>
+      <p>Complete error code reference:</p>
       <table>
         <thead><tr><th>Code</th><th>HTTP</th><th>Cause</th></tr></thead>
         <tbody>
           <tr><td><code>CHALLENGE_MISMATCH</code></td><td>400</td><td>clientDataJSON challenge doesn't match</td></tr>
           <tr><td><code>CHALLENGE_EXPIRED</code></td><td>400</td><td>Challenge missing or timed out</td></tr>
+          <tr><td><code>CHALLENGE_BINDING_MISMATCH</code></td><td>400</td><td>Session/cookie binding mismatch</td></tr>
           <tr><td><code>ORIGIN_MISMATCH</code></td><td>400</td><td>clientDataJSON origin not allowed</td></tr>
           <tr><td><code>RPID_MISMATCH</code></td><td>400</td><td>authenticatorData rpIdHash mismatch</td></tr>
-          <tr><td><code>INVALID_SIGNATURE</code></td><td>400</td><td>ECDSA/RSA verification failed</td></tr>
-          <tr><td><code>UNKNOWN_CREDENTIAL</code></td><td>400</td><td>Credential ID not found for user</td></tr>
+          <tr><td><code>INVALID_SIGNATURE</code></td><td>400</td><td>Signature verification failed</td></tr>
+          <tr><td><code>UNKNOWN_CREDENTIAL</code></td><td>400</td><td>Credential ID not found</td></tr>
           <tr><td><code>USER_NOT_FOUND</code></td><td>404</td><td>User has no registered credentials</td></tr>
-          <tr><td><code>COUNTER_REGRESSION</code></td><td>400</td><td>signCount decreased — likely cloned authenticator</td></tr>
+          <tr><td><code>USER_VERIFICATION_REQUIRED</code></td><td>400</td><td>UV required but not performed</td></tr>
+          <tr><td><code>COUNTER_REGRESSION</code></td><td>400</td><td>signCount decreased (cloned authenticator?)</td></tr>
+          <tr><td><code>ATTESTATION_FAILED</code></td><td>400</td><td>Attestation verification failed</td></tr>
+          <tr><td><code>ATTESTATION_NOT_SUPPORTED</code></td><td>400</td><td>Attestation format not implemented</td></tr>
+          <tr><td><code>AAGUID_NOT_ALLOWED</code></td><td>400</td><td>Authenticator not in allowlist</td></tr>
+          <tr><td><code>RATE_LIMITED</code></td><td>429</td><td>Too many requests (see Retry-After)</td></tr>
+          <tr><td><code>UNSUPPORTED_ALGORITHM</code></td><td>400</td><td>Public key algorithm not supported</td></tr>
+          <tr><td><code>MALFORMED</code></td><td>400</td><td>Generic parse error</td></tr>
         </tbody>
       </table>
 
-      <p>See the full <a href="../reference/errors.html">error reference</a>.</p>
-
       <h2 id="sessions">Session management</h2>
       <p>
-        The library deliberately doesn't manage sessions. After a successful
-        <code>verifyLogin()</code>, create a session using Express's existing
-        mechanisms. Here's how to wire it up with <code>express-session</code>:
+        The library doesn't manage sessions — that's your app's job. After a
+        successful login, create a session and (optionally) enable challenge
+        binding:
       </p>
 
       <pre data-lang="javascript"><code>const session = require('express-session');
@@ -174,14 +381,14 @@ app.use(session({
     secure: process.env.NODE_ENV === 'production',
     httpOnly: true,
     sameSite: 'lax',
-    maxAge: 24 * 60 * 60 * 1000, // 24 hours
+    maxAge: 24 * 60 * 60 * 1000,
   },
 }));
 
 const adapter = new ExpressAdapter(wa);
 const router = adapter.router(express);
 
-// Wrap loginVerify to set the session after success
+// Wrap loginVerify to set the session
 const originalLoginVerify = adapter.loginVerify.bind(adapter);
 router.stack
   .find((l) => l.route?.path === '/login/verify')
@@ -196,161 +403,66 @@ router.stack
     return originalLoginVerify(req, res, next);
   };
 
-app.use('/api', router);
-
-// Session helpers
-app.get('/api/me', (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
-  res.json(req.session.user);
-});
-
-app.post('/api/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
-});</code></pre>
-
-      <h3>Session rotation (recommended)</h3>
-      <p>
-        To prevent session fixation attacks, regenerate the session ID after
-        successful login:
-      </p>
-
-      <pre data-lang="javascript"><code>router.stack
-  .find((l) => l.route?.path === '/login/verify')
-  .route.stack[0].handle = async (req, res, next) => {
-    const originalJson = res.json.bind(res);
-    res.json = (data) => {
-      if (data.verified) {
-        req.session.regenerate((err) => {
-          if (err) return originalJson({ error: 'Session error' });
-          req.session.user = { username: data.username };
-          originalJson(data);
-        });
-        return;
-      }
-      originalJson(data);
-    };
-    return originalLoginVerify(req, res, next);
-  };</code></pre>
-
-      <h3>JWT alternative</h3>
-      <p>
-        If you prefer stateless JWTs instead of sessions:
-      </p>
-
-      <pre data-lang="javascript"><code>const jwt = require('jsonwebtoken');
-
-app.use('/api', new ExpressAdapter(wa).router(express));
-
-// Wrap verifyLogin to return a JWT
-app.use((req, res, next) => {
-  if (req.method === 'POST' && req.path === '/api/login/verify') {
-    const originalJson = res.json.bind(res);
-    res.json = (data) => {
-      if (data.verified) {
-        data.token = jwt.sign(
-          { username: data.username },
-          process.env.JWT_SECRET,
-          { expiresIn: '24h' }
-        );
-      }
-      return originalJson(data);
-    };
-  }
-  next();
-});</code></pre>
-
-      <h2 id="frontend-vanilla">Frontend — vanilla (no bundler)</h2>
-      <p>
-        If your frontend is plain HTML/JS, serve the UMD build of the package
-        from <code>node_modules</code> and load it in your HTML:
-      </p>
-
-      <pre data-lang="javascript"><code>const path = require('path');
-
-// Serve the package's UMD bundle
-app.use(
-  '/vendor/webauthn-passkey',
-  express.static(
-    path.join(__dirname, 'node_modules/webauthn-passkey/dist')
-  )
-);
-
-// Serve the frontend
-app.use(express.static(path.join(__dirname, 'public')));</code></pre>
-
-      <p>Then in <code>public/index.html</code>:</p>
-      <pre data-lang="html"><code>&lt;script src="/vendor/webauthn-passkey/frontend.umd.js"&gt;&lt;/script&gt;
-&lt;script src="app.js"&gt;&lt;/script&gt;</code></pre>
-
-      <p>Full walkthrough: <a href="../frontend/vanilla.html">Vanilla (no bundler)</a>.</p>
-
-      <h2 id="frontend-bundler">Frontend — with a bundler</h2>
-      <p>
-        If your frontend uses Vite, Webpack, or Rollup, you don't need to serve
-        the UMD bundle. Just serve <code>dist/</code>:
-      </p>
-
-      <pre data-lang="javascript"><code>app.use(express.static(path.join(__dirname, 'dist')));</code></pre>
-
-      <p>
-        Full walkthrough: <a href="../frontend/bundler.html">Bundler (Vite/Webpack)</a>.
-      </p>
+app.use('/api', router);</code></pre>
 
       <h2 id="production">Production configuration</h2>
       <p>
-        For a production Express app, add the following hardening:
+        Complete production setup with every hardening measure enabled:
       </p>
 
       <pre data-lang="javascript"><code>const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
-const rateLimit = require('express-rate-limit');
 const {
-  WebAuthn, ExpressAdapter, WebAuthnError,
+  WebAuthn,
+  ExpressAdapter,
+  WebAuthnError,
+  TrustStore,
 } = require('webauthn-passkey');
 const { PrismaStorage } = require('./storage/PrismaStorage');
 
 const app = express();
 
-// 1. Security headers
 app.use(helmet());
-
-// 2. JSON body limit
 app.use(express.json({ limit: '10kb' }));
+app.use(cors({ origin: 'https://app.example.com', credentials: true }));
 
-// 3. CORS (if frontend is on a different subdomain)
-app.use(cors({
-  origin: 'https://app.example.com',
-  credentials: true,
-}));
-
-// 4. Rate limiting
-const limiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use('/api', limiter);
-
-// 5. WebAuthn core
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'example.com',
-  origin: [
-    'https://example.com',
-    'https://app.example.com',
-  ],
+  origin: ['https://example.com', 'https://app.example.com'],
   storage: new PrismaStorage(),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
   challengeTimeout: 60000,
+
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+
+  rateLimits: {
+    registerOptions: { windowMs: 60000, max: 10, keyBy: 'ip' },
+    registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+    loginOptions: { windowMs: 60000, max: 20, keyBy: 'ip+username' },
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+
+  hooks: {
+    onLoginSuccess: async (ctx) => {
+      console.info('[auth] login success', ctx);
+    },
+    onLoginFailure: async (ctx) => {
+      console.error('[auth] login failure', ctx.error.code, ctx.username);
+    },
+  },
 });
 
-// 6. Mount routes
 app.use('/api', new ExpressAdapter(wa).router(express));
 
-// 7. Global error handler
 app.use((err, req, res, next) => {
   if (err instanceof WebAuthnError) {
+    if (err.retryAfter) res.set('Retry-After', err.retryAfter);
     return res.status(err.statusCode).json({
       error: err.message,
       code: err.code,
@@ -361,18 +473,6 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(process.env.PORT || 3000);</code></pre>
-
-      <h3>Production checklist</h3>
-      <ul>
-        <li>✅ Serve over HTTPS with a valid certificate</li>
-        <li>✅ Replace <code>MemoryStorage</code> with <code>PrismaStorage</code> (or Redis/Mongo)</li>
-        <li>✅ Set <code>origin</code> to your actual production origin(s)</li>
-        <li>✅ Add rate limiting to all <code>/options</code> and <code>/verify</code> endpoints</li>
-        <li>✅ Enable HSTS, secure cookies, and CSP</li>
-        <li>✅ Configure CORS if frontend is on a different subdomain</li>
-        <li>✅ Set up structured logging for auth events</li>
-        <li>✅ Monitor for <code>COUNTER_REGRESSION</code> errors</li>
-      </ul>
 
       <h2 id="next">Next steps</h2>
       <ul>
@@ -392,7 +492,6 @@ app.listen(process.env.PORT || 3000);</code></pre>
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

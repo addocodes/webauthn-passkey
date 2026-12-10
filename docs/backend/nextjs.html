@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Next.js (backend) — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Next.js App Router. Route handlers, edge runtime, Hono adapter." />
+  <meta name="description" content="Use webauthn-passkey with Next.js App Router. Route handlers, edge runtime, Hono adapter, security options." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -20,17 +20,11 @@
 
       <h1>Next.js (backend)</h1>
       <p class="lead">
-        Mount the WebAuthn routes as Next.js App Router route handlers. Use the
-        <code>HonoAdapter</code> with <code>hono/vercel</code> for the cleanest
-        integration — it works with both Node and Edge runtimes.
+        Mount the WebAuthn routes as Next.js App Router route handlers using
+        the <code>HonoAdapter</code> with <code>hono/vercel</code>. Works with
+        both Node and Edge runtimes, with full access to all security and
+        attestation features.
       </p>
-
-      <div class="callout info">
-        <p class="callout-title">📦 What you need</p>
-        <p>
-          <code>next</code>, <code>hono</code>, and <code>webauthn-passkey</code>.
-        </p>
-      </div>
 
       <h2 id="install">Installation</h2>
       <pre data-lang="bash"><code>npm install hono webauthn-passkey</code></pre>
@@ -43,16 +37,11 @@
 
       <pre data-lang="javascript"><code>import { Hono } from 'hono';
 import { handle } from 'hono/vercel';
-import {
-  WebAuthn,
-  HonoAdapter,
-} from 'webauthn-passkey';
+import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
 import { PrismaStorage } from '@/lib/PrismaStorage';
 
-// 1. Create the Hono app
 const app = new Hono();
 
-// 2. Configure WebAuthn
 const wa = new WebAuthn({
   rpName: 'Liora Addo',
   rpId: 'example.com',
@@ -60,31 +49,70 @@ const wa = new WebAuthn({
   storage: new PrismaStorage(),
 });
 
-// 3. Mount the WebAuthn routes
 new HonoAdapter(wa).mount(app, '/api/webauthn');
 
-// 4. Export as Next.js route handlers
 export const GET = handle(app);
 export const POST = handle(app);</code></pre>
 
-      <p>That's it. The routes are now live at:</p>
-      <ul>
-        <li><code>GET  /api/webauthn/register/options</code></li>
-        <li><code>POST /api/webauthn/register/verify</code></li>
-        <li><code>GET  /api/webauthn/login/options</code></li>
-        <li><code>POST /api/webauthn/login/verify</code></li>
-      </ul>
+      <h2 id="security">Security options</h2>
+      <pre data-lang="javascript"><code>import { WebAuthn, TrustStore } from 'webauthn-passkey';
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; console.info('login_ok', ctx),
+    onLoginFailure: async (ctx) =&gt; console.warn('login_fail', ctx.error.code),
+  },
+});</code></pre>
+
+      <h2 id="attestation">Attestation</h2>
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  // ...
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  allowedAaguids: ['cb69481e8ff7403993ec0a2729a154a8'],
+  requireAttestation: true,
+});</code></pre>
+
+      <h2 id="credential-management">Credential management routes</h2>
+      <pre data-lang="javascript"><code>app.get('/api/webauthn/passkeys', async (c) =&gt; {
+  const session = await getSession();
+  return c.json(await wa.listCredentials({ username: session.username }));
+});
+
+app.patch('/api/webauthn/passkeys/:id', async (c) =&gt; {
+  const session = await getSession();
+  const { name } = await c.req.json();
+  return c.json(await wa.renameCredential({
+    username: session.username,
+    credentialId: c.req.param('id'),
+    name,
+  }));
+});
+
+app.delete('/api/webauthn/passkeys/:id', async (c) =&gt; {
+  const session = await getSession();
+  return c.json(await wa.removeCredential({
+    username: session.username,
+    credentialId: c.req.param('id'),
+  }));
+});</code></pre>
 
       <h2 id="pages-router">Pages Router (legacy)</h2>
-      <p>
-        If you're still on the Pages Router, use the Node adapter directly:
-      </p>
-
       <pre data-lang="javascript"><code>// pages/api/webauthn/[...slug].js
-import {
-  WebAuthn,
-  NodeAdapter,
-} from 'webauthn-passkey';
+import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
 import { PrismaStorage } from '@/lib/PrismaStorage';
 
 const wa = new WebAuthn({
@@ -101,10 +129,7 @@ export default async function apiRoute(req, res) {
 }</code></pre>
 
       <h2 id="edge-runtime">Edge runtime</h2>
-      <p>
-        To run on the Edge runtime (Vercel Edge, etc.), add:
-      </p>
-
+      <p>To run on the Edge runtime, add:</p>
       <pre data-lang="javascript"><code>export const runtime = 'edge';</code></pre>
 
       <p>
@@ -113,32 +138,7 @@ export default async function apiRoute(req, res) {
         <code>@vercel/postgres</code> instead.
       </p>
 
-      <h2 id="env">Environment variables</h2>
-      <p>
-        Store your secrets in <code>.env.local</code>:
-      </p>
-
-      <pre data-lang="bash"><code>RP_NAME=Liora Addo
-RP_ID=example.com
-ORIGIN=https://example.com
-DATABASE_URL=postgresql://...
-SESSION_SECRET=your-32-byte-secret</code></pre>
-
-      <p>Access them in the route handler:</p>
-
-      <pre data-lang="javascript"><code>const wa = new WebAuthn({
-  rpName: process.env.RP_NAME,
-  rpId: process.env.RP_ID,
-  origin: process.env.ORIGIN,
-  storage: new PrismaStorage(),
-});</code></pre>
-
-      <h2 id="sessions">Session management</h2>
-      <p>
-        Use <code>iron-session</code> — it works with both Node and Edge
-        runtimes:
-      </p>
-
+      <h2 id="sessions">Session management with iron-session</h2>
       <pre data-lang="bash"><code>npm install iron-session</code></pre>
 
       <pre data-lang="javascript"><code>// lib/session.js
@@ -159,56 +159,40 @@ export async function getSession() {
   return getIronSession(cookies(), sessionOptions);
 }</code></pre>
 
-      <p>In the route handler:</p>
-
-      <pre data-lang="javascript"><code>import { getSession } from '@/lib/session';
-
-const app = new Hono();
-
-const wa = new WebAuthn({
-  rpName: 'Liora Addo',
-  rpId: 'example.com',
-  origin: 'https://example.com',
-  storage: new PrismaStorage(),
-});
-
-const adapter = new HonoAdapter(wa);
-
-// Wrap loginVerify to create a session
-const originalLoginVerify = adapter.loginVerify.bind(adapter);
-adapter.loginVerify = async (c) => {
-  const result = await originalLoginVerify(c);
-  if (result?.verified) {
-    const session = await getSession();
-    session.username = result.username;
-    await session.save();
-  }
-  return result;
-};
-
-adapter.mount(app, '/api/webauthn');
-
-// Session helper routes
-app.get('/api/me', async (c) => {
-  const session = await getSession();
-  if (!session.username) return c.json({ error: 'Not logged in' }, 401);
-  return c.json({ username: session.username });
-});
-
-export const GET = handle(app);
-export const POST = handle(app);</code></pre>
-
       <h2 id="frontend">Frontend integration</h2>
       <p>
-        See the <a href="../frontend/nextjs.html">Next.js frontend page</a>
-        for the client-side setup.
+        Use the first-party Next.js wrapper:
       </p>
+      <pre data-lang="javascript"><code>'use client';
+
+import { usePasskey } from 'webauthn-passkey/nextjs';
+
+export default function LoginPage() {
+  const { register, login, loading } = usePasskey({
+    endpoints: {
+      registerOptions: (u) =&gt; `/api/webauthn/register/options?username=${u}`,
+      registerVerify: () =&gt; '/api/webauthn/register/verify',
+      loginOptions: (u) =&gt; `/api/webauthn/login/options?username=${u}`,
+      loginVerify: () =&gt; '/api/webauthn/login/verify',
+    },
+  });
+
+  return (
+    &lt;div&gt;
+      &lt;button onClick={() =&gt; register('liora', 'Liora Addo')} disabled={loading}&gt;
+        Create Passkey
+      &lt;/button&gt;
+      &lt;button onClick={() =&gt; login('liora')} disabled={loading}&gt;
+        Sign In
+      &lt;/button&gt;
+    &lt;/div&gt;
+  );
+}</code></pre>
 
       <h2 id="next">Next steps</h2>
       <ul>
-        <li><a href="nuxt.html">Nuxt 3</a> — the Vue equivalent</li>
-        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — edge deployment</li>
-        <li><a href="../reference/storage.html">Storage backends</a></li>
+        <li><a href="../frontend/nextjs.html">Next.js frontend page</a></li>
+        <li><a href="nuxt.html">Nuxt 3</a> — Vue equivalent</li>
         <li><a href="../guides/deployment.html">Deployment guide</a></li>
       </ul>
 
@@ -221,7 +205,6 @@ export const POST = handle(app);</code></pre>
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Adapters — webauthn-passkey</title>
-  <meta name="description" content="Reference for ExpressAdapter, FastifyAdapter, KoaAdapter, HonoAdapter, NodeAdapter." />
+  <meta name="description" content="Reference for ExpressAdapter, FastifyAdapter, KoaAdapter, HonoAdapter, NodeAdapter, and framework wrappers." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -37,7 +37,7 @@
 
       <h2 id="express">ExpressAdapter</h2>
       <pre data-lang="javascript"><code>const express = require('express');
-const { WebAuthn, MemoryStorage, ExpressAdapter } = require('webauthn-passkey');
+const { WebAuthn, ExpressAdapter } = require('webauthn-passkey');
 
 const app = express();
 app.use(express.json());
@@ -46,14 +46,13 @@ const wa = new WebAuthn({
   rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
+  storage: new PrismaStorage(),
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
 });
 
-// Mount all four routes at /api
-app.use('/api', new ExpressAdapter(wa).router(express));
-
-// Custom base path
-app.use('/auth/webauthn', new ExpressAdapter(wa).router(express));</code></pre>
+app.use('/api', new ExpressAdapter(wa).router(express));</code></pre>
 
       <p><strong>Routes mounted:</strong></p>
       <ul>
@@ -64,69 +63,23 @@ app.use('/auth/webauthn', new ExpressAdapter(wa).router(express));</code></pre>
       </ul>
 
       <h2 id="fastify">FastifyAdapter</h2>
-      <pre data-lang="javascript"><code>const fastify = require('fastify')();
-const { WebAuthn, MemoryStorage, FastifyAdapter } = require('webauthn-passkey');
-
-const wa = new WebAuthn({
-  rpName: 'Liora Addo',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
-fastify.register(
+      <pre data-lang="javascript"><code>fastify.register(
   (f) =&gt; new FastifyAdapter(wa).register(f),
   { prefix: '/api' }
 );</code></pre>
 
       <h2 id="koa">KoaAdapter</h2>
-      <pre data-lang="javascript"><code>const Koa = require('koa');
-const Router = require('@koa/router');
-const bodyParser = require('koa-bodyparser');
-const { WebAuthn, MemoryStorage, KoaAdapter } = require('webauthn-passkey');
-
-const app = new Koa();
-app.use(bodyParser());
-
-const wa = new WebAuthn({
-  rpName: 'Liora Addo',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
-const router = new Router();
+      <pre data-lang="javascript"><code>const router = new Router();
 new KoaAdapter(wa).mount(router, '/api');
 app.use(router.routes()).use(router.allowedMethods());</code></pre>
 
       <h2 id="hono">HonoAdapter</h2>
-      <pre data-lang="javascript"><code>const { Hono } = require('hono');
-const { serve } = require('@hono/node-server');
-const { WebAuthn, MemoryStorage, HonoAdapter } = require('webauthn-passkey');
-
-const app = new Hono();
-const wa = new WebAuthn({
-  rpName: 'Liora Addo',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
+      <pre data-lang="javascript"><code>const app = new Hono();
 new HonoAdapter(wa).mount(app, '/api');
 serve({ fetch: app.fetch, port: 3000 });</code></pre>
 
       <h2 id="node">NodeAdapter</h2>
-      <pre data-lang="javascript"><code>const http = require('http');
-const { WebAuthn, MemoryStorage, NodeAdapter } = require('webauthn-passkey');
-
-const wa = new WebAuthn({
-  rpName: 'Liora Addo',
-  rpId: 'localhost',
-  origin: 'http://localhost:3000',
-  storage: new MemoryStorage(),
-});
-
-const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
+      <pre data-lang="javascript"><code>const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
 
 http.createServer(async (req, res) =&gt; {
   const handled = await handler(req, res);
@@ -143,6 +96,30 @@ http.createServer(async (req, res) =&gt; {
         chain handlers.
       </p>
 
+      <h2 id="framework-wrappers">Framework wrappers (frontend)</h2>
+      <p>
+        For the frontend, adapters aren't the right pattern — use the
+        first-party framework wrappers instead:
+      </p>
+
+      <table>
+        <thead><tr><th>Framework</th><th>Import</th></tr></thead>
+        <tbody>
+          <tr><td>React</td><td><code>webauthn-passkey/react</code></td></tr>
+          <tr><td>Vue 3</td><td><code>webauthn-passkey/vue</code></td></tr>
+          <tr><td>Svelte</td><td><code>webauthn-passkey/svelte</code></td></tr>
+          <tr><td>SolidJS</td><td><code>webauthn-passkey/solid</code></td></tr>
+          <tr><td>Angular</td><td><code>webauthn-passkey/angular</code></td></tr>
+          <tr><td>Next.js</td><td><code>webauthn-passkey/nextjs</code></td></tr>
+          <tr><td>Nuxt 3</td><td><code>webauthn-passkey/nuxt</code></td></tr>
+        </tbody>
+      </table>
+
+      <p>
+        See the <a href="framework-wrappers.html">Framework wrappers reference</a>
+        for the full API.
+      </p>
+
       <h2 id="custom">Writing a custom adapter</h2>
       <p>
         Extend the base <code>Adapter</code> class:
@@ -155,24 +132,40 @@ class MyFrameworkAdapter extends Adapter {
     const out = await this.webauthn.generateRegistrationOptions({
       username: req.query.username,
       displayName: req.query.displayName,
+      ip: req.ip,
     });
     res.send(200, out);
   }
 
   async registerVerify(req, res) {
-    const out = await this.webauthn.verifyRegistration(req.body);
+    const out = await this.webauthn.verifyRegistration({
+      challengeKey: req.body.challengeKey,
+      response: req.body.response,
+      username: req.body.username,
+      cookies: req.headers.cookie,
+      session: req.session,
+      ip: req.ip,
+    });
     res.send(200, out);
   }
 
   async loginOptions(req, res) {
     const out = await this.webauthn.generateLoginOptions({
       username: req.query.username,
+      ip: req.ip,
     });
     res.send(200, out);
   }
 
   async loginVerify(req, res) {
-    const out = await this.webauthn.verifyLogin(req.body);
+    const out = await this.webauthn.verifyLogin({
+      challengeKey: req.body.challengeKey,
+      response: req.body.response,
+      username: req.body.username,
+      cookies: req.headers.cookie,
+      session: req.session,
+      ip: req.ip,
+    });
     res.send(200, out);
   }
 }</code></pre>
@@ -188,6 +181,18 @@ class MyFrameworkAdapter extends Adapter {
           <tr><td><code>handleError(err, send)</code></td><td>Uniform error formatting</td></tr>
         </tbody>
       </table>
+
+      <div class="callout info">
+        <p class="callout-title">Pass all context through</p>
+        <p>
+          If you use <code>challengeBinding: 'cookie'</code>, you <strong>must</strong>
+          pass <code>cookies</code> to the verify methods. If you use
+          <code>challengeBinding: 'session'</code>, you must pass
+          <code>session</code>. If you use <code>rateLimits</code>, you should
+          pass <code>ip</code>. All are optional but required for the
+          corresponding feature to work.
+        </p>
+      </div>
 
       <footer class="footer">
         <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>

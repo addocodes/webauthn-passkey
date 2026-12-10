@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account Recovery — webauthn-passkey</title>
+  <meta name="description" content="Account recovery strategies for passkey users: EmailRecovery, backup keys, printed codes, support-mediated recovery." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="recovery.html">Guides</a><span class="sep">›</span>
+        Account Recovery
+      </p>
+
+      <h1>Account Recovery</h1>
+      <p class="lead">
+        If a user loses their device, they need a way to regain access. Passkeys
+        are usually synced (iCloud Keychain, Google Password Manager), but
+        users without sync need a fallback. The library provides
+        <code>EmailRecovery</code> for the most common case.
+      </p>
+
+      <h2 id="strategies">Recovery strategies</h2>
+      <table>
+        <thead><tr><th>Strategy</th><th>Security</th><th>UX</th><th>When to use</th></tr></thead>
+        <tbody>
+          <tr><td>Email magic link</td><td>Medium</td><td>Easy</td><td>Consumer apps, B2C</td></tr>
+          <tr><td>Backup security key</td><td>High</td><td>Medium</td><td>Enterprise, high-assurance</td></tr>
+          <tr><td>Printed recovery codes</td><td>High</td><td>Medium</td><td>2FA-style fallback</td></tr>
+          <tr><td>Support-mediated</td><td>Variable</td><td>Slow</td><td>High-value accounts</td></tr>
+          <tr><td>Second passkey on another device</td><td>High</td><td>Easy</td><td>Recommended for all users</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="email">Email magic link</h2>
+      <p>
+        The <code>EmailRecovery</code> class sends a one-time magic link via
+        your email transport (nodemailer, SendGrid, Resend, SES, etc.).
+      </p>
+
+      <h3>Setup</h3>
+      <pre data-lang="javascript"><code>const { EmailRecovery } = require('webauthn-passkey');
+const nodemailer = require('nodemailer');
+
+const transport = nodemailer.createTransport({
+  host: process.env.SMTP_HOST,
+  port: 587,
+  auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+});
+
+const recovery = new EmailRecovery({
+  storage: wa.storage,
+  sendEmail: async ({ to, subject, text, html }) =&gt; {
+    await transport.sendMail({
+      from: 'noreply@example.com',
+      to, subject, text, html,
+    });
+  },
+  baseUrl: 'https://example.com',
+  path: '/api/recovery/verify',
+  ttlMs: 10 * 60 * 1000,   // 10 minutes
+});</code></pre>
+
+      <h3>Issue a recovery link</h3>
+      <pre data-lang="javascript"><code>app.post('/api/recovery/request', async (req, res) =&gt; {
+  const { username } = req.body;
+
+  const user = await wa.storage.getUserByUsername(username);
+  if (!user || !user.email) {
+    // Don't reveal whether the user exists — always return 200
+    return res.json({ sent: true });
+  }
+
+  await recovery.issue({ username: user.username, email: user.email });
+  res.json({ sent: true });
+});</code></pre>
+
+      <h3>Verify the link</h3>
+      <pre data-lang="javascript"><code>app.get('/api/recovery/verify', async (req, res) =&gt; {
+  try {
+    const { verified, username } = await recovery.verify({
+      token: req.query.token,
+    });
+
+    if (verified) {
+      req.session.user = { username };
+      res.redirect('/dashboard');
+    }
+  } catch (err) {
+    res.redirect('/recovery?error=expired');
+  }
+});</code></pre>
+
+      <h3>Custom template</h3>
+      <pre data-lang="javascript"><code>const recovery = new EmailRecovery({
+  storage: wa.storage,
+  sendEmail: async ({ to, subject, text, html }) =&gt; {
+    await sendgrid.send({ to, from: 'noreply@example.com', subject, text, html });
+  },
+  baseUrl: 'https://example.com',
+  renderTemplate: ({ link, username, expiresInMinutes }) =&gt; ({
+    subject: 'Your recovery link',
+    text: `Hi ${username},\n\nClick here: ${link}\n\nExpires in ${expiresInMinutes} min.`,
+    html: `
+      &lt;p&gt;Hi ${username},&lt;/p&gt;
+      &lt;p&gt;&lt;a href="${link}" style="background:#0969da;color:white;padding:12px 20px;border-radius:6px;text-decoration:none;"&gt;Recover account&lt;/a&gt;&lt;/p&gt;
+      &lt;p style="color:#57606a;font-size:12px;"&gt;This link expires in ${expiresInMinutes} minutes.&lt;/p&gt;
+    `,
+  }),
+});</code></pre>
+
+      <h2 id="email-security">Email recovery security</h2>
+
+      <h3>What EmailRecovery does</h3>
+      <ul>
+        <li>Generates a 32-byte cryptographically random token</li>
+        <li>Stores <code>sha256(token)</code> in storage — never the plaintext token</li>
+        <li>Includes the token in the magic link URL</li>
+        <li>Single-use — the token is consumed on verify</li>
+        <li>10-minute TTL (configurable)</li>
+        <li>Uses the same atomic <code>consumeChallenge</code> as WebAuthn</li>
+      </ul>
+
+      <h3>What YOU must do</h3>
+      <ul>
+        <li><strong>Always return 200 from the request endpoint</strong> — don't reveal whether the email exists</li>
+        <li><strong>Rate-limit the request endpoint</strong> — prevent email flooding:
+          <pre data-lang="javascript"><code>rateLimits: {
+  recoveryRequest: { windowMs: 60000, max: 3, keyBy: 'ip' },
+  recoveryVerify: { windowMs: 60000, max: 10, keyBy: 'ip' },
+}</code></pre>
+        </li>
+        <li><strong>Require email verification on signup</strong> — otherwise a user can register with someone else's email and use recovery to take over accounts</li>
+        <li><strong>Invalidate all sessions after recovery</strong> — force re-login on all devices:
+          <pre data-lang="javascript"><code>// After successful recovery
+await invalidateAllSessions(username);
+req.session.regenerate(() =&gt; { /* new session */ });
+</code></pre>
+        </li>
+        <li><strong>Notify the user</strong> — send a "Your account was recovered" email so a genuine takeover is visible</li>
+        <li><strong>Log the recovery event</strong> — for audit trail</li>
+      </ul>
+
+      <h2 id="backup-key">Backup security key</h2>
+      <p>
+        Encourage users to register a second passkey on a backup hardware key
+        (or a different device). This is the strongest fallback.
+      </p>
+
+      <pre data-lang="javascript"><code>// In your settings page, prompt for a second passkey
+app.post('/api/passkeys/add-backup', async (req, res) =&gt; {
+  const options = await wa.generateRegistrationOptions({
+    username: req.session.user.username,
+    displayName: req.session.user.displayName,
+  });
+  res.json(options);
+  // The user registers a second passkey using the same flow as the first
+});</code></pre>
+
+      <h2 id="recovery-codes">Printed recovery codes</h2>
+      <p>
+        Generate 10 single-use recovery codes when the user first registers.
+        Store them hashed, like passwords.
+      </p>
+
+      <pre data-lang="javascript"><code>const crypto = require('crypto');
+
+async function generateRecoveryCodes(username) {
+  const codes = [];
+  for (let i = 0; i &lt; 10; i++) {
+    const code = crypto.randomBytes(8).toString('hex').toUpperCase();
+    codes.push(code.slice(0, 4) + '-' + code.slice(4, 8) + '-' + code.slice(8, 12));
+  }
+
+  // Store sha256 hashes
+  const hashes = codes.map((c) =&gt; crypto.createHash('sha256').update(c).digest('hex'));
+  await db.recoveryCodes.insert({ username, hashes, used: [] });
+
+  // Return plaintext to display ONCE
+  return codes;
+}
+
+async function useRecoveryCode(username, code) {
+  const record = await db.recoveryCodes.findOne({ username });
+  const hash = crypto.createHash('sha256').update(code).digest('hex');
+  const index = record.hashes.indexOf(hash);
+
+  if (index === -1 || record.used.includes(index)) {
+    throw new Error('Invalid or already-used code');
+  }
+
+  record.used.push(index);
+  await db.recoveryCodes.update(record);
+
+  return { verified: true, username };
+}</code></pre>
+
+      <h2 id="support">Support-mediated recovery</h2>
+      <p>
+        For high-value accounts (banking, government, enterprise), a human
+        support agent verifies identity via out-of-band methods:
+      </p>
+      <ul>
+        <li>Government ID verification</li>
+        <li>Video call with ID check</li>
+        <li>Knowledge-based authentication (security questions)</li>
+        <li>Callback to a registered phone number</li>
+      </ul>
+
+      <p>
+        This is slower but the strongest fallback. Implement a "Request
+        recovery" button that opens a support ticket.
+      </p>
+
+      <h2 id="best-practices">Best practices</h2>
+      <ol>
+        <li>
+          <strong>Prompt for a second passkey at registration</strong> — "Add
+          another device so you don't lose access"
+        </li>
+        <li>
+          <strong>Show recovery status in settings</strong> — "You have 2
+          passkeys and 10 recovery codes. You're protected."
+        </li>
+        <li>
+          <strong>Warn before removing the last passkey</strong> — "You're
+          about to remove your only passkey. Add another first."
+        </li>
+        <li>
+          <strong>Rate-limit all recovery endpoints</strong> — magic-link
+          recovery is a takeover target
+        </li>
+        <li>
+          <strong>Log every recovery event</strong> — audit trail for security
+          monitoring
+        </li>
+        <li>
+          <strong>Invalidate all sessions</strong> — after successful recovery,
+          force re-login everywhere
+        </li>
+      </ol>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

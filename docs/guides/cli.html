@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CLI — webauthn-passkey</title>
+  <meta name="description" content="Project scaffolding and interactive tutorial CLI for webauthn-passkey." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="cli.html">Guides</a><span class="sep">›</span>
+        CLI
+      </p>
+
+      <h1>CLI</h1>
+      <p class="lead">
+        Two CLI commands ship with the package:
+        <code>webauthn-passkey init</code> scaffolds a working project, and
+        <code>webauthn-learn</code> walks you through WebAuthn concepts in 6
+        interactive lessons.
+      </p>
+
+      <h2 id="init">Project scaffolding</h2>
+
+      <h3>Basic usage</h3>
+      <pre data-lang="bash"><code>npx webauthn-passkey init</code></pre>
+
+      <p>The CLI prompts for four choices:</p>
+
+      <pre data-lang="text"><code>Project name: my-passkey-app
+
+Backend framework (express / fastify / koa / hono / nextjs / nuxt) [express]:
+Storage adapter (memory / prisma / redis / mongo) [memory]:
+Frontend framework (vanilla / react / vue / svelte / angular / solid / nextjs / nuxt) [vanilla]:</code></pre>
+
+      <h3>What gets generated</h3>
+      <p>
+        The CLI creates a complete working project with the right files for
+        your chosen stack:
+      </p>
+
+      <div class="file-tree">
+<span class="folder">my-passkey-app/</span>
+├── <span class="folder">node_modules/</span>
+├── <span class="folder">public/</span>                    <span class="comment"># if frontend is vanilla</span>
+│   ├── <span class="file">index.html</span>
+│   └── <span class="file">app.js</span>
+├── <span class="folder">storage/</span>
+│   └── <span class="file">memoryStorage.js</span>         <span class="comment"># or prismaStorage.js, etc.</span>
+├── <span class="file">server.js</span>                 <span class="comment"># backend with the right framework</span>
+├── <span class="file">package.json</span>
+├── <span class="file">.env.example</span>
+├── <span class="file">.gitignore</span>
+└── <span class="file">README.md</span>
+      </div>
+
+      <h3>Run it</h3>
+      <pre data-lang="bash"><code>cd my-passkey-app
+cp .env.example .env
+npm start
+# → http://localhost:3000</code></pre>
+
+      <p>
+        Open <code>http://localhost:3000</code> and try registering a passkey.
+        The generated code is production-shaped: security options enabled,
+        error handling in place, storage adapter matching your choice.
+      </p>
+
+      <h3>What's included in the generated project</h3>
+      <ul>
+        <li>Backend with the framework you chose (Express, Fastify, Koa, Hono, Next.js, Nuxt)</li>
+        <li>Storage adapter (in-memory, Prisma, Redis, or MongoDB)</li>
+        <li>Frontend (vanilla HTML/JS, or a scaffolded framework app)</li>
+        <li><code>.env.example</code> with all required variables</li>
+        <li><code>.gitignore</code> with sensible defaults</li>
+        <li><code>README.md</code> explaining what was generated</li>
+        <li>Security options configured (userVerification, counterPolicy, challengeBinding, rateLimits)</li>
+        <li><code>npm install</code> already run</li>
+      </ul>
+
+      <h2 id="learn">Interactive tutorial</h2>
+
+      <h3>Basic usage</h3>
+      <pre data-lang="bash"><code>npx webauthn-learn</code></pre>
+
+      <p>
+        Six lessons, 2-3 minutes each, with prompts between lessons:
+      </p>
+
+      <ol>
+        <li><strong>What is WebAuthn?</strong> — keypairs, private key stays on device, no password transmitted</li>
+        <li><strong>The three actors</strong> — browser, server, authenticator</li>
+        <li><strong>Registration in 4 steps</strong> — challenge → keypair → attestation → store public key</li>
+        <li><strong>Login in 4 steps</strong> — challenge → signature → verify → success</li>
+        <li><strong>Why this is safer</strong> — passwords vs passkeys comparison</li>
+        <li><strong>Try it yourself</strong> — points you to <code>npx webauthn-passkey init</code></li>
+      </ol>
+
+      <h3>Sample output</h3>
+      <pre data-lang="text"><code>webauthn-passkey interactive tutorial
+
+This walks you through the concepts in 6 short lessons.
+
+─── Lesson 1 of 6 ───
+
+What is WebAuthn?
+
+WebAuthn is a browser API that lets users authenticate with their device's
+built-in authenticator — Touch ID, Windows Hello, Face ID, or a hardware
+security key — instead of a password.
+
+The authenticator generates a keypair on the user's device. The private key
+never leaves the device. The server stores only the public key.
+
+Registering creates the keypair. Logging in verifies a signature against
+the stored public key. No password is ever transmitted.
+
+Press Enter for the next lesson…</code></pre>
+
+      <h2 id="requirements">Requirements</h2>
+      <ul>
+        <li>Node.js 18 or newer</li>
+        <li>npm (or pnpm, yarn, bun)</li>
+        <li>Internet connection (the CLI runs <code>npm install</code> for you)</li>
+      </ul>
+
+      <h2 id="advanced">Advanced options</h2>
+
+      <h3>Skip prompts (non-interactive)</h3>
+      <pre data-lang="bash"><code>npx webauthn-passkey init --name my-app --framework express --storage prisma --frontend react</code></pre>
+
+      <h3>Custom directory</h3>
+      <pre data-lang="bash"><code>npx webauthn-passkey init --dir ./projects/my-app</code></pre>
+
+      <h2 id="what-next">What to do after scaffolding</h2>
+      <ol>
+        <li>Read the generated <code>README.md</code></li>
+        <li>Run <code>npm start</code> and try registering a passkey</li>
+        <li>Read <a href="../getting-started.html">Getting Started</a> for context</li>
+        <li>Read <a href="../guides/security.html">Security</a> to enable production hardening</li>
+        <li>Read the <a href="../reference/storage.html">Storage guide</a> if you chose in-memory but need production</li>
+      </ol>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

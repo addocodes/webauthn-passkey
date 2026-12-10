@@ -76,7 +76,6 @@
   ];
 
   // ==================== Path helpers ====================
-  // Detect current depth so links resolve correctly.
   function detectBase() {
     const path = window.location.pathname;
     if (/\/(backend|frontend|reference|guides)\//.test(path)) return '../';
@@ -109,7 +108,7 @@
           <a href="${BASE}getting-started.html">Get Started</a>
           <a href="${BASE}backend/express.html">Backend</a>
           <a href="${BASE}frontend/vanilla.html">Frontend</a>
-          <a href="https://github.com/yourusername/webauthn-passkey">GitHub</a>
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a>
         </nav>
       </header>
     `;
@@ -138,12 +137,10 @@
     const main = document.querySelector('main.main');
     if (!main) return;
 
-    // Insert header at top of body
     if (!document.querySelector('.header')) {
       document.body.insertAdjacentHTML('afterbegin', buildHeader());
     }
 
-    // Insert sidebar before main
     if (!document.querySelector('.sidebar')) {
       main.insertAdjacentHTML('beforebegin', buildSidebar());
     }
@@ -211,18 +208,45 @@
   // ==================== Code tabs ====================
   function wireCodeTabs() {
     document.querySelectorAll('.code-tabs').forEach((tabs) => {
-      const panes = tabs.parentElement.querySelector('.code-tab-pane');
-      if (!panes) return;
+      let pane = tabs.nextElementSibling;
+      while (pane && !pane.classList.contains('code-tab-pane')) {
+        pane = pane.nextElementSibling;
+      }
+      if (!pane) {
+        pane = tabs.parentElement.querySelector('.code-tab-pane');
+      }
+      if (!pane) {
+        console.warn('[tabs] no pane found for', tabs);
+        return;
+      }
+
       tabs.querySelectorAll('.code-tab').forEach((tab) => {
         tab.addEventListener('click', () => {
+          const targetId = tab.dataset.target;
+          if (!targetId) return;
+
           tabs.querySelectorAll('.code-tab').forEach((t) => t.classList.remove('active'));
           tab.classList.add('active');
-          panes.querySelectorAll('.code-tab-content').forEach((c) => c.classList.remove('active'));
-          const target = panes.querySelector('#' + tab.dataset.target);
-          if (target) {
-            target.classList.add('active');
-            const code = target.querySelector('code');
-            if (code && window.__rehighlight) window.__rehighlight(code);
+
+          let found = false;
+          pane.querySelectorAll('.code-tab-content').forEach((c) => {
+            if (c.id === targetId) {
+              c.classList.add('active');
+              found = true;
+            } else {
+              c.classList.remove('active');
+            }
+          });
+
+          if (!found) {
+            console.warn('[tabs] no panel matches', targetId);
+            return;
+          }
+
+          const target = pane.querySelector('#' + CSS.escape(targetId));
+          const code = target?.querySelector('code');
+          if (code && window.__rehighlight) {
+            window.__rehighlight(code);
           }
         });
       });
@@ -234,6 +258,7 @@
     { url: 'index.html', title: 'Overview' },
     { url: 'getting-started.html', title: 'Getting Started' },
     { url: 'installation.html', title: 'Installation' },
+    { url: 'project-layout.html', title: 'Project Layout' },
     { url: 'backend/express.html', title: 'Express' },
     { url: 'backend/fastify.html', title: 'Fastify' },
     { url: 'backend/koa.html', title: 'Koa' },
@@ -269,44 +294,77 @@
     { url: 'guides/typescript.html', title: 'TypeScript' },
     { url: 'guides/migration.html', title: 'Migration' },
     { url: 'guides/troubleshooting.html', title: 'Troubleshooting' },
-    { url: 'project-layout.html', title: 'Project Layout' },
     { url: 'faq.html', title: 'FAQ' },
     { url: 'changelog.html', title: 'Changelog' },
   ];
 
   let searchIndex = null;
+  let searchIndexPromise = null;
   let searchDialog = null;
+
+  // Resolve a page URL relative to the current page. Uses the browser's
+  // URL resolver so it works from any depth.
+  function resolvePageUrl(pageUrl) {
+    return new URL(BASE + pageUrl, window.location.href).href;
+  }
+
+  // Build the *relative* link the search result should navigate to.
+  function resolveLinkUrl(pageUrl, anchor) {
+    return BASE + pageUrl + (anchor ? '#' + anchor : '');
+  }
 
   async function buildSearchIndex() {
     if (searchIndex) return searchIndex;
-    searchIndex = [];
-    for (const page of SEARCH_PAGES) {
-      try {
-        const res = await fetch(BASE + page.url);
-        if (!res.ok) continue;
-        const html = await res.text();
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        doc.querySelectorAll('h1, h2, h3').forEach((h) => {
-          const id = h.id || '';
-          const heading = h.textContent.trim();
-          const next = h.nextElementSibling;
-          const excerpt = next && next.tagName === 'P'
-            ? next.textContent.trim().slice(0, 160) : '';
-          searchIndex.push({
-            url: BASE + page.url + (id ? '#' + id : ''),
-            page: page.title,
-            heading,
-            excerpt,
-            haystack: (page.title + ' ' + heading + ' ' + excerpt).toLowerCase(),
-          });
-        });
-      } catch {}
-    }
-    return searchIndex;
+    if (searchIndexPromise) return searchIndexPromise;
+
+    searchIndexPromise = (async () => {
+      const results = await Promise.all(
+        SEARCH_PAGES.map(async (page) => {
+          const fetchUrl = resolvePageUrl(page.url);
+          try {
+            const res = await fetch(fetchUrl, { cache: 'no-cache' });
+            if (!res.ok) {
+              console.warn(`[search] ${fetchUrl} → HTTP ${res.status}`);
+              return [];
+            }
+            const html = await res.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const items = [];
+            doc.querySelectorAll('h1, h2, h3').forEach((h) => {
+              const id = h.id || '';
+              const heading = h.textContent.trim();
+              if (!heading) return;
+              const next = h.nextElementSibling;
+              const excerpt = next && next.tagName === 'P'
+                ? next.textContent.trim().slice(0, 160)
+                : '';
+              items.push({
+                url: resolveLinkUrl(page.url, id),
+                page: page.title,
+                heading,
+                excerpt,
+                haystack: (page.title + ' ' + heading + ' ' + excerpt).toLowerCase(),
+              });
+            });
+            return items;
+          } catch (err) {
+            console.warn(`[search] failed to fetch ${fetchUrl}:`, err.message);
+            return [];
+          }
+        })
+      );
+
+      searchIndex = results.flat();
+      console.info(`[search] indexed ${searchIndex.length} headings from ${SEARCH_PAGES.length} pages`);
+      return searchIndex;
+    })();
+
+    return searchIndexPromise;
   }
 
   function ensureSearchDialog() {
     if (searchDialog) return searchDialog;
+
     searchDialog = document.createElement('div');
     searchDialog.className = 'search-dialog';
     searchDialog.innerHTML = `
@@ -325,29 +383,51 @@
     const results = searchDialog.querySelector('.search-results');
     const count = searchDialog.querySelector('.search-count');
 
-    searchDialog.addEventListener('click', (e) => { if (e.target === searchDialog) closeSearch(); });
+    searchDialog.addEventListener('click', (e) => {
+      if (e.target === searchDialog) closeSearch();
+    });
 
     input.addEventListener('input', async () => {
       const q = input.value.trim();
-      if (!q) { results.innerHTML = ''; count.textContent = ''; return; }
+
+      if (!q) {
+        results.innerHTML = '<div style="padding:1rem;color:#59636e;">Type to search…</div>';
+        count.textContent = '';
+        return;
+      }
+
+      results.innerHTML = '<div style="padding:1rem;color:#59636e;">Searching…</div>';
+
       const idx = await buildSearchIndex();
+
       const tokens = q.toLowerCase().split(/\s+/).filter((t) => t.length > 1);
-      const hits = idx.map((item) => {
-        let score = 0;
-        for (const t of tokens) {
-          if (item.haystack.includes(t)) score++;
-          if (item.heading.toLowerCase().includes(t)) score += 3;
-        }
-        return { item, score };
-      }).filter((h) => h.score > 0)
+      if (!tokens.length) {
+        results.innerHTML = '<div style="padding:1rem;color:#59636e;">Type at least 2 characters.</div>';
+        count.textContent = '';
+        return;
+      }
+
+      const hits = idx
+        .map((item) => {
+          let score = 0;
+          for (const t of tokens) {
+            if (item.haystack.includes(t)) score++;
+            if (item.heading.toLowerCase().includes(t)) score += 3;
+            if (item.page.toLowerCase().includes(t)) score += 2;
+          }
+          return { item, score };
+        })
+        .filter((h) => h.score > 0)
         .sort((a, b) => b.score - a.score)
         .slice(0, 15);
 
       count.textContent = `${hits.length} result${hits.length === 1 ? '' : 's'}`;
+
       if (!hits.length) {
         results.innerHTML = `<div style="padding:1rem;color:#59636e;">No results for "${escapeHtml(q)}"</div>`;
         return;
       }
+
       results.innerHTML = hits.map((h) => `
         <a class="search-result" href="${h.item.url}">
           <div style="font-size:0.75rem;color:#59636e;margin-bottom:0.15rem;">${escapeHtml(h.item.page)}</div>
@@ -371,22 +451,34 @@
         window.location.href = document.activeElement.href;
       }
     });
+
     return searchDialog;
   }
 
   function openSearch() {
     const d = ensureSearchDialog();
     d.classList.add('open');
-    setTimeout(() => d.querySelector('.search-input').focus(), 0);
+    const input = d.querySelector('.search-input');
+    setTimeout(() => input.focus(), 0);
+
+    if (!input.value.trim()) {
+      d.querySelector('.search-results').innerHTML =
+        '<div style="padding:1rem;color:#59636e;">Type to search…</div>';
+    }
   }
+
   function closeSearch() {
     if (searchDialog) searchDialog.classList.remove('open');
   }
 
   function escapeHtml(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
+
   function highlight(text, tokens) {
     if (!text) return '';
     let out = escapeHtml(text);
@@ -406,11 +498,16 @@
       }
       if (e.key === 'Escape') closeSearch();
     });
+
     const nav = document.querySelector('.header-nav');
     if (nav) {
       const btn = document.createElement('button');
       btn.innerHTML = '🔍 <kbd>⌘K</kbd>';
-      btn.style.cssText = 'background:var(--bg-alt);border:1px solid var(--border-muted);padding:0.3rem 0.65rem;border-radius:6px;cursor:pointer;font-size:0.82rem;color:var(--text-muted);font-family:inherit;display:flex;align-items:center;gap:0.35rem;';
+      btn.style.cssText =
+        'background:var(--bg-alt);border:1px solid var(--border-muted);' +
+        'padding:0.3rem 0.65rem;border-radius:6px;cursor:pointer;' +
+        'font-size:0.82rem;color:var(--text-muted);font-family:inherit;' +
+        'display:flex;align-items:center;gap:0.35rem;';
       btn.onclick = openSearch;
       nav.insertBefore(btn, nav.firstChild);
     }

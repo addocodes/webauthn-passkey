@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recovery — webauthn-passkey</title>
+  <meta name="description" content="EmailRecovery class reference — magic-link account recovery with pluggable email transport." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="recovery.html">Reference</a><span class="sep">›</span>
+        Recovery
+      </p>
+
+      <h1>Recovery</h1>
+      <p class="lead">
+        <code>EmailRecovery</code> sends a magic-link for account recovery. It
+        uses the same atomic <code>consumeChallenge</code> as WebAuthn, so
+        tokens are single-use and time-limited.
+      </p>
+
+      <h2 id="import">Import</h2>
+      <pre data-lang="javascript"><code>const { EmailRecovery } = require('webauthn-passkey');</code></pre>
+
+      <h2 id="constructor">Constructor</h2>
+      <pre data-lang="javascript"><code>const recovery = new EmailRecovery({
+  storage: wa.storage,
+  sendEmail: async ({ to, subject, text, html, link }) =&gt; {
+    await transport.sendMail({ from: 'noreply@example.com', to, subject, text, html });
+  },
+  baseUrl: 'https://example.com',
+  path: '/api/recovery/verify',
+  ttlMs: 10 * 60 * 1000,
+  renderTemplate: undefined,
+});</code></pre>
+
+      <table>
+        <thead><tr><th>Option</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>storage</code></td><td>StorageAdapter</td><td>Yes</td><td>Same storage adapter used for WebAuthn</td></tr>
+          <tr><td><code>sendEmail</code></td><td>Function</td><td>Yes</td><td>Called with <code>{ to, subject, text, html, link }</code></td></tr>
+          <tr><td><code>baseUrl</code></td><td>string</td><td>Yes</td><td>Base URL for the magic link</td></tr>
+          <tr><td><code>path</code></td><td>string</td><td>No</td><td>Verify endpoint path (default '/api/recovery/verify')</td></tr>
+          <tr><td><code>ttlMs</code></td><td>number</td><td>No</td><td>Token TTL (default 10 minutes)</td></tr>
+          <tr><td><code>renderTemplate</code></td><td>Function</td><td>No</td><td>Custom email template</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="issue">issue({ username, email })</h2>
+      <p>
+        Generates a token, stores it, and sends the email.
+      </p>
+
+      <pre data-lang="javascript"><code>const result = await recovery.issue({
+  username: 'liora',
+  email: 'liora@example.com',
+});
+
+// → { sent: true, expiresAt: 1234567890 }</code></pre>
+
+      <p><strong>What happens:</strong></p>
+      <ol>
+        <li>Generates a 32-byte random token</li>
+        <li>Stores <code>sha256(token)</code> in storage with the TTL</li>
+        <li>Calls <code>renderTemplate()</code> to build the email</li>
+        <li>Calls <code>sendEmail()</code> with the built email</li>
+      </ol>
+
+      <h2 id="verify">verify({ token })</h2>
+      <p>
+        Consumes the token and returns the username.
+      </p>
+
+      <pre data-lang="javascript"><code>const result = await recovery.verify({ token: 'abc123...' });
+// → { verified: true, username: 'liora', email: 'liora@example.com' }</code></pre>
+
+      <p><strong>What happens:</strong></p>
+      <ol>
+        <li>Hashes the provided token</li>
+        <li>Atomically consumes the challenge (single-use)</li>
+        <li>Checks expiry</li>
+        <li>Returns the username</li>
+      </ol>
+
+      <p>Throws <code>WebAuthnError</code> if:</p>
+      <ul>
+        <li>Token not found (already used or never issued) — <code>CHALLENGE_EXPIRED</code></li>
+        <li>Token expired — <code>CHALLENGE_EXPIRED</code></li>
+        <li>Wrong token type — <code>MALFORMED</code></li>
+      </ul>
+
+      <h2 id="template">Custom template</h2>
+      <pre data-lang="javascript"><code>const recovery = new EmailRecovery({
+  storage: wa.storage,
+  sendEmail: async ({ to, subject, text, html }) =&gt; {
+    await sendgrid.send({ to, from: 'noreply@example.com', subject, text, html });
+  },
+  baseUrl: 'https://example.com',
+  renderTemplate: ({ link, username, expiresInMinutes }) =&gt; ({
+    subject: 'Your recovery link',
+    text: `Hi ${username},\n\nClick here: ${link}\n\nExpires in ${expiresInMinutes} min.`,
+    html: `
+      &lt;p&gt;Hi ${username},&lt;/p&gt;
+      &lt;p&gt;&lt;a href="${link}" style="background:#0969da;color:white;padding:12px 20px;border-radius:6px;text-decoration:none;"&gt;Recover account&lt;/a&gt;&lt;/p&gt;
+      &lt;p style="color:#57606a;font-size:12px;"&gt;This link expires in ${expiresInMinutes} minutes.&lt;/p&gt;
+    `,
+  }),
+});</code></pre>
+
+      <h2 id="default-template">Default template</h2>
+      <p>
+        If you don't provide <code>renderTemplate</code>, the default template
+        is used. It generates a plain-text email with a link and a styled HTML
+        email with a button.
+      </p>
+
+      <pre data-lang="javascript"><code>EmailRecovery.defaultTemplate({ link, username, expiresInMinutes });
+// → { subject, text, html }</code></pre>
+
+      <h2 id="security">Security notes</h2>
+      <ul>
+        <li><strong>Always return 200 from the request endpoint</strong> — don't reveal whether the email exists (prevents user enumeration)</li>
+        <li><strong>Rate-limit the request endpoint</strong> — prevents email flooding</li>
+        <li><strong>Require email verification on signup</strong> — otherwise a user can register with someone else's email</li>
+        <li><strong>Invalidate all sessions after recovery</strong> — force re-login on all devices</li>
+        <li><strong>Notify the user</strong> — send a "Your account was recovered" email so a genuine takeover is visible</li>
+        <li><strong>Log the recovery event</strong> — for audit trail</li>
+      </ul>
+
+      <h2 id="full-example">Full example</h2>
+      <pre data-lang="javascript"><code>const express = require('express');
+const nodemailer = require('nodemailer');
+const { EmailRecovery } = require('webauthn-passkey');
+
+const transport = nodemailer.createTransport({ /* ... */ });
+
+const recovery = new EmailRecovery({
+  storage: wa.storage,
+  sendEmail: async ({ to, subject, text, html }) =&gt; {
+    await transport.sendMail({ from: 'noreply@example.com', to, subject, text, html });
+  },
+  baseUrl: 'https://example.com',
+});
+
+// Request a recovery link
+app.post('/api/recovery/request', async (req, res) =&gt; {
+  const { username } = req.body;
+
+  const user = await wa.storage.getUserByUsername(username);
+  if (!user || !user.email) {
+    // Don't reveal — return 200 even if user doesn't exist
+    return res.json({ sent: true });
+  }
+
+  await recovery.issue({ username: user.username, email: user.email });
+  res.json({ sent: true });
+});
+
+// Consume the link
+app.get('/api/recovery/verify', async (req, res) =&gt; {
+  try {
+    const { verified, username } = await recovery.verify({ token: req.query.token });
+    if (verified) {
+      req.session.user = { username };
+      return res.redirect('/dashboard');
+    }
+  } catch {
+    res.redirect('/recovery?error=invalid');
+  }
+});</code></pre>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

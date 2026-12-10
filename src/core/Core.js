@@ -23,20 +23,6 @@ class Core {
     return crypto.createHash('sha384').update(data).digest();
   }
 
-  /**
-   * Verify a WebAuthn signature. Auto-detects the algorithm from
-   * the public key and uses the correct hash + signature encoding.
-   *
-   *   - EC P-256 → ES256 (SHA-256, DER)
-   *   - EC P-384 → ES384 (SHA-384, DER)
-   *   - RSA      → RS256 (SHA-256, PKCS#1 v1.5)
-   *   - Ed25519  → EdDSA (no hash, raw)
-   *
-   * @param {Buffer} publicKeyDer  SPKI DER public key
-   * @param {Buffer} signature     Raw signature from the authenticator
-   * @param {Buffer} signedData    What was signed
-   * @returns {boolean}
-   */
   static verifySignature(publicKeyDer, signature, signedData) {
     const key = crypto.createPublicKey({
       key: publicKeyDer,
@@ -96,7 +82,20 @@ class Core {
   }
 
   static parseAttestation(attestationObjectB64) {
-    const attObj = Cbor.decode(Base64Url.decode(attestationObjectB64));
+    const buf = Base64Url.decode(attestationObjectB64);
+    const attObj = Cbor.decode(buf);
+
+    if (!attObj || typeof attObj !== 'object') {
+      throw new Error('parseAttestation: decoded attestationObject is not an object');
+    }
+
+    if (!attObj.authData || !Buffer.isBuffer(attObj.authData)) {
+      throw new Error(
+        'parseAttestation: attestationObject has no authData buffer. ' +
+        'Decoded keys: ' + Object.keys(attObj).join(', ')
+      );
+    }
+
     const authData = new AuthData(attObj.authData);
     return { attObj, authData };
   }

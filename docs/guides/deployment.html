@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Deployment — webauthn-passkey</title>
-  <meta name="description" content="Deploy webauthn-passkey to Vercel, Cloudflare, AWS, Docker, Railway, and more." />
+  <meta name="description" content="Deploy webauthn-passkey to Vercel, Cloudflare, AWS, Docker, Railway, and more with security options enabled." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -19,65 +19,106 @@
       <h1>Deployment</h1>
       <p class="lead">
         How to ship passkey authentication to production — from a single VPS
-        to serverless edge.
+        to serverless edge. Includes the security configuration each platform
+        needs.
       </p>
 
       <h2 id="checklist">Pre-deployment checklist</h2>
       <ul>
-        <li>✅ HTTPS with valid certificate</li>
-        <li>✅ Persistent storage (not <code>MemoryStorage</code>)</li>
-        <li>✅ <code>origin</code> set to production URL(s)</li>
-        <li>✅ Rate limiting on all auth endpoints</li>
-        <li>✅ CORS configured if frontend on different subdomain</li>
-        <li>✅ HSTS and secure cookies</li>
-        <li>✅ Structured logging for auth events</li>
+        <li>HTTPS with valid certificate</li>
+        <li>Persistent storage (not <code>MemoryStorage</code>)</li>
+        <li><strong>Atomic <code>consumeChallenge</code></strong> in your storage adapter</li>
+        <li><code>origin</code> set to production URL(s)</li>
+        <li><strong><code>userVerification: 'required'</code></strong> for sensitive apps</li>
+        <li><strong><code>counterPolicy: 'strict'</code></strong> or <code>'reject-zero'</code></li>
+        <li><strong><code>challengeBinding: 'cookie'</code></strong> or <code>'both'</code></li>
+        <li><strong><code>rateLimits</code></strong> configured</li>
+        <li>Attestation if you need hardware-only policies</li>
+        <li>CORS configured if frontend on different subdomain</li>
+        <li>HSTS and secure cookies</li>
+        <li>Structured logging for auth events</li>
       </ul>
 
-      <h2 id="vercel">Vercel</h2>
-      <p>
-        Deploy as a Next.js app or a Node serverless function.
-      </p>
+      <h2 id="security-config">Production security configuration</h2>
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: ['https://example.com', 'https://app.example.com'],
+  storage: new PrismaStorage(),
 
-      <h3>Next.js on Vercel</h3>
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    registerOptions: { windowMs: 60000, max: 10, keyBy: 'ip' },
+    registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+    loginOptions: { windowMs: 60000, max: 20, keyBy: 'ip+username' },
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; logger.info('login_ok', ctx),
+    onLoginFailure: async (ctx) =&gt; logger.warn('login_fail', ctx.error.code),
+  },
+});</code></pre>
+
+      <h2 id="serverless">Serverless considerations</h2>
+      <ul>
+        <li><strong>Persistent storage required</strong> — <code>MemoryStorage</code> won't work</li>
+        <li><strong>Atomic <code>consumeChallenge</code></strong> — required for concurrent invocations</li>
+        <li><strong><code>challengeBinding: 'cookie'</code></strong> — the cookie is set on the response and read on verify</li>
+        <li><strong>External rate limit store</strong> — pass <code>rateLimitStore: new RedisRateLimitStore(redis)</code></li>
+      </ul>
+
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  // ...
+  rateLimits: { /* ... */ },
+  rateLimitStore: new RedisRateLimitStore(redis),
+});</code></pre>
+
+      <h2 id="vercel">Vercel</h2>
       <pre data-lang="javascript"><code>// app/api/webauthn/[...slug]/route.js
 import { Hono } from 'hono';
 import { handle } from 'hono/vercel';
-import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
+import { WebAuthn, HonoAdapter, TrustStore } from 'webauthn-passkey';
+import { RedisStorage } from '@/lib/RedisStorage';
+import { RedisRateLimitStore } from '@/lib/RedisRateLimitStore';
 
 const app = new Hono();
+const redis = createRedisClient(process.env.REDIS_URL);
+
 const wa = new WebAuthn({
   rpName: 'Liora Addo',
   rpId: process.env.RP_ID,
   origin: process.env.ORIGIN,
-  storage: new RedisStorage(/* ... */),
+  storage: new RedisStorage(redis),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: { /* ... */ },
+  rateLimitStore: new RedisRateLimitStore(redis),
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
 });
 
 new HonoAdapter(wa).mount(app, '/api/webauthn');
 
+export const runtime = 'nodejs';
 export const GET = handle(app);
 export const POST = handle(app);</code></pre>
 
-      <p>
-        Set environment variables in Vercel dashboard: <code>RP_ID</code>,
-        <code>ORIGIN</code>, <code>REDIS_URL</code>.
-      </p>
-
       <h2 id="cloudflare">Cloudflare Workers</h2>
-      <p>
-        See the <a href="../backend/cloudflare-workers.html">Cloudflare Workers page</a>
-        for complete setup with D1 storage.
-      </p>
-
+      <p>See the <a href="../backend/cloudflare-workers.html">Cloudflare Workers page</a> for full setup with atomic D1 consume.</p>
       <pre data-lang="bash"><code>wrangler deploy</code></pre>
 
-      <h2 id="aws">AWS</h2>
-      <p>
-        See the <a href="../backend/aws-lambda.html">AWS Lambda page</a> for
-        complete setup with DynamoDB.
-      </p>
+      <h2 id="aws">AWS Lambda</h2>
+      <p>See the <a href="../backend/aws-lambda.html">AWS Lambda page</a> for full setup with DynamoDB.</p>
 
       <h2 id="docker">Docker</h2>
-
       <pre data-lang="javascript"><code># Dockerfile
 FROM node:20-alpine
 WORKDIR /app
@@ -94,38 +135,16 @@ docker run -p 3000:3000 \
   -e DATABASE_URL=postgres://... \
   passkey-auth</code></pre>
 
-      <h2 id="railway">Railway / Render / Fly.io</h2>
-      <p>
-        These platforms work with any Node framework. Push to a Git repo,
-        set environment variables, done.
-      </p>
-
-      <h3>Railway</h3>
-      <pre data-lang="bash"><code># 1. Create new project → Deploy from GitHub
-# 2. Add Postgres plugin
-# 3. Set env vars: RP_ID, ORIGIN, DATABASE_URL
-# 4. Deploy</code></pre>
-
-      <h3>Fly.io</h3>
-      <pre data-lang="bash"><code>fly launch
-fly secrets set RP_ID=example.com ORIGIN=https://example.com
-fly deploy</code></pre>
-
-      <h2 id="vps">Traditional VPS (DigitalOcean, Linode, Hetzner)</h2>
-
-      <pre data-lang="bash"><code># On your VPS
-sudo apt update
+      <h2 id="vps">Traditional VPS</h2>
+      <pre data-lang="bash"><code>sudo apt update
 sudo apt install nginx certbot python3-certbot-nginx
 
-# Clone your app
 git clone https://github.com/addocodes/passkey-auth
 cd passkey-auth
 npm ci --omit=dev
 
-# Get SSL cert
 sudo certbot --nginx -d example.com
 
-# Run with PM2
 npm install -g pm2
 pm2 start server.js --name passkey
 pm2 save
@@ -155,20 +174,23 @@ pm2 startup</code></pre>
         <tbody>
           <tr><td><code>RP_NAME</code></td><td>Liora Addo</td><td>Shown in browser prompt</td></tr>
           <tr><td><code>RP_ID</code></td><td>example.com</td><td>Registrable domain</td></tr>
-          <tr><td><code>ORIGIN</code></td><td>https://example.com</td><td>Exact origin</td></tr>
+          <tr><td><code>ORIGIN</code></td><td>https://example.com</td><td>Exact origin(s)</td></tr>
           <tr><td><code>DATABASE_URL</code></td><td>postgres://...</td><td>Storage backend</td></tr>
+          <tr><td><code>REDIS_URL</code></td><td>redis://...</td><td>Rate limit store + challenge storage</td></tr>
           <tr><td><code>SESSION_SECRET</code></td><td>...</td><td>Session signing key</td></tr>
         </tbody>
       </table>
 
       <h2 id="monitoring">Monitoring</h2>
-      <p>Log these events for security monitoring:</p>
       <ul>
         <li>Every failed auth attempt (with error code)</li>
         <li>Every <code>COUNTER_REGRESSION</code></li>
-        <li>Origin/rpId mismatches (config issues)</li>
-        <li>Rate-limit triggers (potential attacks)</li>
+        <li>Origin/rpId mismatches</li>
+        <li>Rate-limit triggers</li>
+        <li><code>ATTESTATION_FAILED</code></li>
+        <li><code>USER_VERIFICATION_REQUIRED</code></li>
       </ul>
+      <p>See the <a href="observability.html">Observability guide</a> for Sentry and OpenTelemetry setup.</p>
 
       <footer class="footer">
         <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>

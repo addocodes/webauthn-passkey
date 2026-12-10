@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Framework Wrappers — webauthn-passkey</title>
+  <meta name="description" content="Consolidated reference for the 7 first-party framework wrappers: React, Vue, Svelte, Solid, Angular, Next.js, Nuxt." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="framework-wrappers.html">Reference</a><span class="sep">›</span>
+        Framework Wrappers
+      </p>
+
+      <h1>Framework Wrappers</h1>
+      <p class="lead">
+        First-party wrappers make the base <code>WebAuthnClient</code>
+        idiomatic for every major frontend framework. All wrappers share the
+        same underlying client — only the syntax differs.
+      </p>
+
+      <h2 id="overview">Overview</h2>
+      <table>
+        <thead>
+          <tr><th>Framework</th><th>Import</th><th>Pattern</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>React</td><td><code>webauthn-passkey/react</code></td><td>Hooks</td></tr>
+          <tr><td>Vue 3</td><td><code>webauthn-passkey/vue</code></td><td>Composables</td></tr>
+          <tr><td>Svelte</td><td><code>webauthn-passkey/svelte</code></td><td>Stores + actions</td></tr>
+          <tr><td>SolidJS</td><td><code>webauthn-passkey/solid</code></td><td>Signals</td></tr>
+          <tr><td>Angular</td><td><code>webauthn-passkey/angular</code></td><td>Injectable</td></tr>
+          <tr><td>Next.js</td><td><code>webauthn-passkey/nextjs</code></td><td>Hooks (SSR-safe)</td></tr>
+          <tr><td>Nuxt 3</td><td><code>webauthn-passkey/nuxt</code></td><td>Composables (SSR-safe)</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="common-api">Common API surface</h2>
+      <p>
+        Every wrapper exposes two things: a hook/composable for state, and a
+        helper for conditional UI. The names are adapted to each framework's
+        conventions.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Framework</th>
+            <th>State</th>
+            <th>Conditional UI</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>React</td>
+            <td><code>usePasskey({ endpoints })</code></td>
+            <td><code>useConditionalMediation({ client, onCredential })</code></td>
+          </tr>
+          <tr>
+            <td>Vue 3</td>
+            <td><code>usePasskey({ endpoints })</code></td>
+            <td><code>useConditionalMediation({ client, onCredential })</code></td>
+          </tr>
+          <tr>
+            <td>Svelte</td>
+            <td><code>passkeyStore({ endpoints })</code></td>
+            <td><code>use:conditionalMediation={{ client, onCredential }}</code></td>
+          </tr>
+          <tr>
+            <td>SolidJS</td>
+            <td><code>usePasskey({ endpoints })</code></td>
+            <td><code>useConditionalMediation({ input, client, onCredential })</code></td>
+          </tr>
+          <tr>
+            <td>Angular</td>
+            <td><code>new PasskeyService({ endpoints })</code></td>
+            <td><code>service.createConditionalMediator()</code></td>
+          </tr>
+          <tr>
+            <td>Next.js</td>
+            <td><code>usePasskey({ endpoints })</code></td>
+            <td><code>useConditionalMediation({ client, onCredential })</code></td>
+          </tr>
+          <tr>
+            <td>Nuxt 3</td>
+            <td><code>usePasskey({ endpoints })</code></td>
+            <td><code>useConditionalMediation({ client, onCredential })</code></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="react">React</h2>
+      <pre data-lang="jsx"><code>import { usePasskey, useConditionalMediation, PasskeyButton } from 'webauthn-passkey/react';
+
+function Login() {
+  const { register, login, loading, error } = usePasskey({
+    endpoints: {
+      registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
+      loginVerify: () =&gt; '/api/login/verify',
+    },
+  });
+
+  return &lt;PasskeyButton client={undefined} username="liora" /&gt;;
+}</code></pre>
+
+      <h2 id="vue">Vue 3</h2>
+      <pre data-lang="vue"><code>&lt;script setup&gt;
+import { usePasskey } from 'webauthn-passkey/vue';
+
+const { register, login, loading, error } = usePasskey({
+  endpoints: {
+    registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
+    loginVerify: () =&gt; '/api/login/verify',
+  },
+});
+&lt;/script&gt;</code></pre>
+
+      <h2 id="svelte">Svelte</h2>
+      <pre data-lang="svelte"><code>&lt;script&gt;
+  import { passkeyStore } from 'webauthn-passkey/svelte';
+
+  const { register, login, loading, error } = passkeyStore({
+    endpoints: {
+      registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
+      loginVerify: () =&gt; '/api/login/verify',
+    },
+  });
+&lt;/script&gt;</code></pre>
+
+      <h2 id="solid">SolidJS</h2>
+      <pre data-lang="jsx"><code>import { usePasskey } from 'webauthn-passkey/solid';
+
+function Login() {
+  const { register, login, loading, error } = usePasskey({
+    endpoints: { /* ... */ },
+  });
+  return &lt;button onClick={() =&gt; login('liora')}&gt;Sign In&lt;/button&gt;;
+}</code></pre>
+
+      <h2 id="angular">Angular</h2>
+      <pre data-lang="javascript"><code>import { PasskeyService } from 'webauthn-passkey/angular';
+
+@Component({
+  standalone: true,
+  providers: [{
+    provide: PasskeyService,
+    useFactory: () =&gt; new PasskeyService({ endpoints: { /* ... */ } }),
+  }],
+  template: `&lt;button (click)="login()"&gt;Sign In&lt;/button&gt;`,
+})
+export class LoginComponent {
+  constructor(public passkey: PasskeyService) {}
+  login() { return this.passkey.login('liora'); }
+}</code></pre>
+
+      <h2 id="nextjs">Next.js</h2>
+      <pre data-lang="jsx"><code>// app/login/page.jsx
+'use client';
+
+import { usePasskey } from 'webauthn-passkey/nextjs';
+
+export default function LoginPage() {
+  const { login, loading } = usePasskey({ endpoints: { /* ... */ } });
+  return &lt;button onClick={() =&gt; login('liora')}&gt;Sign In&lt;/button&gt;;
+}</code></pre>
+
+      <h2 id="nuxt">Nuxt 3</h2>
+      <pre data-lang="vue"><code>&lt;!-- pages/login.vue --&gt;
+&lt;script setup&gt;
+import { usePasskey } from 'webauthn-passkey/nuxt';
+
+const { login, loading } = usePasskey({ endpoints: { /* ... */ } });
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;button @click="login('liora')" :disabled="loading"&gt;Sign In&lt;/button&gt;
+&lt;/template&gt;</code></pre>
+
+      <h2 id="return-shape">Return shape</h2>
+      <p>
+        Every wrapper returns the same reactive state (with framework-specific
+        wrappers):
+      </p>
+
+      <table>
+        <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>client</code></td><td><code>WebAuthnClient</code></td><td>The underlying client instance</td></tr>
+          <tr><td><code>register</code></td><td>Function</td><td><code>(username, displayName?) =&gt; Promise&lt;{ verified, username }&gt;</code></td></tr>
+          <tr><td><code>login</code></td><td>Function</td><td><code>(username) =&gt; Promise&lt;{ verified, username }&gt;</code></td></tr>
+          <tr><td><code>loading</code></td><td>Reactive boolean</td><td>true while awaiting the biometric prompt</td></tr>
+          <tr><td><code>error</code></td><td>Reactive string | null</td><td>Last error message</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="conditional-ui">Conditional UI (passkey autofill)</h2>
+      <p>
+        All wrappers support conditional UI. The input must have
+        <code>autocomplete="username webauthn"</code>.
+      </p>
+
+      <h3>React</h3>
+      <pre data-lang="jsx"><code>const { ref, supported, listening } = useConditionalMediation({
+  client,
+  onCredential: (result) =&gt; console.log('Welcome,', result.username),
+});
+&lt;input ref={ref} autoComplete="username webauthn" /&gt;</code></pre>
+
+      <h3>Vue</h3>
+      <pre data-lang="vue"><code>const { inputRef, supported, listening } = useConditionalMediation({ client, onCredential });
+&lt;input ref="inputRef" autocomplete="username webauthn" /&gt;</code></pre>
+
+      <h3>Svelte</h3>
+      <pre data-lang="svelte"><code>&lt;input use:conditionalMediation={{ client, onCredential }} autocomplete="username webauthn" /&gt;</code></pre>
+
+      <h2 id="prerequisites">Prerequisites</h2>
+      <p>
+        Each wrapper has its framework as an <strong>optional peer dependency</strong>.
+        If you don't have React installed, importing
+        <code>webauthn-passkey/react</code> will fail — but
+        <code>webauthn-passkey/vue</code> still works.
+      </p>
+
+      <p>
+        Tree-shaking ensures your bundle only includes the wrapper you
+        actually import.
+      </p>
+
+      <h2 id="without-wrapper">Using the base client directly</h2>
+      <p>
+        Every wrapper is a thin layer over <code>WebAuthnClient</code>. You can
+        always use the base class directly:
+      </p>
+
+      <pre data-lang="javascript"><code>import { WebAuthnClient, ConditionalMediation, Capabilities } from 'webauthn-passkey/frontend';
+
+const auth = new WebAuthnClient({ endpoints: { /* ... */ } });
+const result = await auth.login('liora');</code></pre>
+
+      <p>
+        See the <a href="frontend-api.html">Frontend API reference</a> for the
+        full base API.
+      </p>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

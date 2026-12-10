@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rate Limiting — webauthn-passkey</title>
+  <meta name="description" content="Built-in rate limiting for auth endpoints. Per-IP, per-username, custom stores." />
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <main class="main">
+    <div class="main-inner">
+      <p class="breadcrumbs">
+        <a href="../index.html">Home</a><span class="sep">›</span>
+        <a href="rate-limiting.html">Guides</a><span class="sep">›</span>
+        Rate Limiting
+      </p>
+
+      <h1>Rate Limiting</h1>
+      <p class="lead">
+        The library ships with built-in rate limiting for the four auth
+        endpoints. Prevents auth enumeration, flooding, and brute-force attacks
+        with zero external dependencies.
+      </p>
+
+      <h2 id="basic">Basic setup</h2>
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  rateLimits: {
+    registerOptions: { windowMs: 60000, max: 10, keyBy: 'ip' },
+    registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+    loginOptions: { windowMs: 60000, max: 20, keyBy: 'ip+username' },
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+});</code></pre>
+
+      <h2 id="options">Configuration options</h2>
+      <table>
+        <thead><tr><th>Option</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>windowMs</code></td><td>number</td><td>60000</td><td>Window size in milliseconds</td></tr>
+          <tr><td><code>max</code></td><td>number</td><td>20</td><td>Max requests per window</td></tr>
+          <tr><td><code>keyBy</code></td><td>string | Function</td><td>'ip'</td><td>How to identify the client</td></tr>
+        </tbody>
+      </table>
+
+      <h3>keyBy strategies</h3>
+      <table>
+        <thead><tr><th>Strategy</th><th>Key</th><th>Best for</th></tr></thead>
+        <tbody>
+          <tr><td><code>'ip'</code></td><td><code>endpoint:ip:1.2.3.4</code></td><td>Register endpoints</td></tr>
+          <tr><td><code>'username'</code></td><td><code>endpoint:user:liora</code></td><td>Login when IP rotates</td></tr>
+          <tr><td><code>'ip+username'</code></td><td><code>endpoint:ip+user:1.2.3.4:liora</code></td><td>Login (recommended)</td></tr>
+          <tr><td>Function</td><td>Custom string</td><td>Custom logic</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Custom key function</h3>
+      <pre data-lang="javascript"><code>rateLimits: {
+  loginVerify: {
+    windowMs: 60000,
+    max: 5,
+    keyBy: (ctx) =&gt; `user:${ctx.username}:ip:${ctx.ip}`,
+  },
+}</code></pre>
+
+      <h2 id="errors">Handling rate limit errors</h2>
+      <p>
+        When the limit is exceeded, the library throws
+        <code>WebAuthnError</code> with code <code>RATE_LIMITED</code> and a
+        <code>retryAfter</code> field (seconds):
+      </p>
+
+      <pre data-lang="javascript"><code>const { WebAuthnError } = require('webauthn-passkey');
+
+app.use((err, req, res, next) =&gt; {
+  if (err instanceof WebAuthnError &amp;&amp; err.code === 'RATE_LIMITED') {
+    res.set('Retry-After', String(err.retryAfter));
+    return res.status(429).json({
+      error: err.message,
+      code: err.code,
+      retryAfter: err.retryAfter,
+    });
+  }
+  next(err);
+});</code></pre>
+
+      <p>The client should respect the header:</p>
+
+      <pre data-lang="javascript"><code>const res = await fetch('/api/login/verify', { /* ... */ });
+
+if (res.status === 429) {
+  const retryAfter = Number(res.headers.get('Retry-After'));
+  show(`Too many attempts. Try again in ${retryAfter} seconds.`);
+  await new Promise((r) =&gt; setTimeout(r, retryAfter * 1000));
+  // Optionally retry
+}</code></pre>
+
+      <h2 id="memory-store">Memory store (default)</h2>
+      <p>
+        The default is an in-memory store, suitable for single-process
+        deployments:
+      </p>
+      <ul>
+        <li>Fast — no network calls</li>
+        <li>Reset on process restart</li>
+        <li>Not shared across workers</li>
+      </ul>
+
+      <div class="callout warning">
+        <p class="callout-title">Not suitable for serverless</p>
+        <p>
+          On Vercel, Cloudflare Workers, or AWS Lambda, each request may run
+          in a fresh process. The memory store won't share counters. Use Redis
+          for these deployments.
+        </p>
+      </div>
+
+      <h2 id="redis-store">Redis store</h2>
+      <p>
+        For multi-process or serverless deployments, use a shared store:
+      </p>
+
+      <pre data-lang="javascript"><code>const { RateLimiter } = require('webauthn-passkey');
+
+class RedisRateLimitStore {
+  constructor(redis) {
+    this.redis = redis;
+  }
+
+  async hit(key, windowMs, max) {
+    const now = Date.now();
+    const bucket = Math.floor(now / windowMs);
+    const redisKey = `rate:${key}:${bucket}`;
+
+    const count = await this.redis.incr(redisKey);
+    if (count === 1) {
+      await this.redis.expire(redisKey, Math.ceil(windowMs / 1000) + 1);
+    }
+
+    if (count &gt; max) {
+      const resetAt = (bucket + 1) * windowMs;
+      return { ok: false, retryAfterMs: resetAt - now };
+    }
+    return { ok: true };
+  }
+}
+
+const wa = new WebAuthn({
+  // ...
+  rateLimits: { /* ... */ },
+  rateLimitStore: new RedisRateLimitStore(redis),
+});</code></pre>
+
+      <h2 id="recommended">Recommended limits</h2>
+      <table>
+        <thead><tr><th>Endpoint</th><th>windowMs</th><th>max</th><th>keyBy</th></tr></thead>
+        <tbody>
+          <tr><td><code>registerOptions</code></td><td>60000</td><td>10</td><td>'ip'</td></tr>
+          <tr><td><code>registerVerify</code></td><td>60000</td><td>5</td><td>'ip'</td></tr>
+          <tr><td><code>loginOptions</code></td><td>60000</td><td>20</td><td>'ip+username'</td></tr>
+          <tr><td><code>loginVerify</code></td><td>60000</td><td>5</td><td>'ip+username'</td></tr>
+        </tbody>
+      </table>
+
+      <p>
+        These limits allow normal use but block enumeration (register) and
+        brute-force (login) attacks. Adjust up if legitimate users hit them.
+      </p>
+
+      <h2 id="combining">Combining with express-rate-limit</h2>
+      <p>
+        If you already use <code>express-rate-limit</code>, you can use both —
+        they cover different concerns:
+      </p>
+
+      <pre data-lang="javascript"><code>const rateLimit = require('express-rate-limit');
+
+// Express-wide rate limiting (all endpoints)
+app.use(rateLimit({ windowMs: 60000, max: 100 }));
+
+// WebAuthn-specific rate limiting (auth endpoints only)
+const wa = new WebAuthn({
+  // ...
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+});</code></pre>
+
+      <h2 id="monitoring">Monitoring</h2>
+      <p>
+        Log <code>RATE_LIMITED</code> events for attack detection:
+      </p>
+
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  // ...
+  hooks: {
+    onLoginFailure: async (ctx) =&gt; {
+      if (ctx.error?.code === 'RATE_LIMITED') {
+        logger.warn('rate_limited', {
+          username: ctx.username,
+          origin: ctx.origin,
+          ip: ctx.ip,
+        });
+      }
+    },
+  },
+});</code></pre>
+
+      <p>
+        Alert when <code>RATE_LIMITED</code> events spike — a sudden burst
+        indicates an active attack or enumeration attempt.
+      </p>
+
+      <footer class="footer">
+        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+      </footer>
+    </div>
+  </main>
+  <script src="../assets/highlight.js"></script>
+  <script src="../assets/script.js"></script>
+</body>
+</html>

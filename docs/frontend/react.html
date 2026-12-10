@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>React — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with React. Hook-based pattern with useMemo and useState." />
+  <meta name="description" content="Use webauthn-passkey with React. First-party hooks, conditional UI, ready-made components." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -20,186 +20,174 @@
 
       <h1>React</h1>
       <p class="lead">
-        <code>WebAuthnClient</code> is a plain JavaScript class — no hooks, no
-        React-specific wrapper. The idiomatic React pattern is a custom hook
-        that memoizes the client and exposes <code>register</code> and
-        <code>login</code> functions with loading/error state.
+        The package ships a first-party React wrapper at
+        <code>webauthn-passkey/react</code>. It provides
+        <code>usePasskey()</code>, <code>useConditionalMediation()</code>,
+        and a ready-made <code>&lt;PasskeyButton /&gt;</code> component — no
+        boilerplate required.
       </p>
 
       <h2 id="install">Installation</h2>
       <pre data-lang="bash"><code>npm install webauthn-passkey
-# or if starting fresh
-npm create vite@latest my-app -- --template react</code></pre>
+# React is a peer dependency (you already have it)</code></pre>
 
-      <h2 id="hook">The <code>usePasskey</code> hook</h2>
-      <p>
-        Encapsulate the client, endpoints, and async state in one hook. Every
-        component that needs passkeys imports it.
-      </p>
+      <h2 id="hook">The usePasskey hook</h2>
 
-      <pre data-lang="javascript"><code>// src/hooks/usePasskey.js
-import { useMemo, useState, useCallback } from 'react';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
-
-export function usePasskey() {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  // useMemo prevents a new client on every render
-  const client = useMemo(
-    () =&gt; new WebAuthnClient({
-      endpoints: {
-        registerOptions: (u) =&gt;
-          `/api/register/options?username=${encodeURIComponent(u)}`,
-        registerVerify: () =&gt; '/api/register/verify',
-        loginOptions: (u) =&gt;
-          `/api/login/options?username=${encodeURIComponent(u)}`,
-        loginVerify: () =&gt; '/api/login/verify',
-      },
-    }),
-    []
-  );
-
-  const register = useCallback(async (username, displayName = 'Liora Addo') =&gt; {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await client.register(username, displayName);
-      return result;
-    } catch (e) {
-      setError(e.message);
-      throw e;
-    } finally {
-      setLoading(false);
-    }
-  }, [client]);
-
-  const login = useCallback(async (username) =&gt; {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await client.login(username);
-      return result;
-    } catch (e) {
-      setError(e.message);
-      throw e;
-    } finally {
-      setLoading(false);
-    }
-  }, [client]);
-
-  return { register, login, loading, error };
-}</code></pre>
-
-      <h2 id="component">Login component</h2>
-
-      <pre data-lang="javascript"><code>// src/components/Login.jsx
-import { useState } from 'react';
-import { usePasskey } from '../hooks/usePasskey';
-import './Login.css';
+      <pre data-lang="jsx"><code>import { usePasskey } from 'webauthn-passkey/react';
 
 export function Login() {
-  const [username, setUsername] = useState('liora');
-  const [status, setStatus] = useState('');
-  const { register, login, loading } = usePasskey();
+  const { register, login, loading, error } = usePasskey({
+    endpoints: {
+      registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
+      loginVerify: () =&gt; '/api/login/verify',
+    },
+  });
 
   async function handleRegister() {
-    setStatus('Waiting for biometric prompt…');
     try {
-      await register(username, 'Liora Addo');
-      setStatus(`✅ Passkey created for "${username}".`);
+      await register('liora', 'Liora Addo');
     } catch (e) {
-      if (e.name === 'NotAllowedError') {
-        setStatus('Registration cancelled.');
-      } else {
-        setStatus(`❌ ${e.message}`);
-      }
-    }
-  }
-
-  async function handleLogin() {
-    setStatus('Waiting for biometric prompt…');
-    try {
-      await login(username);
-      setStatus('✅ Welcome back, Liora Addo!');
-    } catch (e) {
-      if (e.name === 'NotAllowedError') {
-        setStatus('Login cancelled.');
-      } else {
-        setStatus(`❌ ${e.message}`);
-      }
+      console.error(e.message);
     }
   }
 
   return (
-    &lt;div className="login-card"&gt;
-      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
-
-      &lt;input
-        type="text"
-        value={username}
-        onChange={(e) =&gt; setUsername(e.target.value)}
-        placeholder="liora"
-        autoComplete="username webauthn"
-        disabled={loading}
-      /&gt;
-
+    &lt;div&gt;
       &lt;button onClick={handleRegister} disabled={loading}&gt;
         {loading ? 'Waiting…' : 'Create Passkey'}
       &lt;/button&gt;
+      {error &amp;&amp; &lt;p&gt;{error}&lt;/p&gt;}
+    &lt;/div&gt;
+  );
+}</code></pre>
 
-      &lt;button onClick={handleLogin} disabled={loading}&gt;
-        {loading ? 'Waiting…' : 'Sign In'}
-      &lt;/button&gt;
+      <p><strong>Returns:</strong></p>
+      <table>
+        <thead><tr><th>Property</th><th>Type</th></tr></thead>
+        <tbody>
+          <tr><td><code>client</code></td><td><code>WebAuthnClient</code> — the underlying instance</td></tr>
+          <tr><td><code>register</code></td><td><code>(username, displayName?) =&gt; Promise&lt;{ verified, username }&gt;</code></td></tr>
+          <tr><td><code>login</code></td><td><code>(username) =&gt; Promise&lt;{ verified, username }&gt;</code></td></tr>
+          <tr><td><code>loading</code></td><td><code>boolean</code></td></tr>
+          <tr><td><code>error</code></td><td><code>string | null</code></td></tr>
+        </tbody>
+      </table>
 
-      {status &amp;&amp; &lt;p className="status"&gt;{status}&lt;/p&gt;}
+      <h2 id="conditional-ui">Conditional UI (passkey autofill)</h2>
+      <p>
+        <strong>Passkey autofill</strong> is the biggest UX improvement in
+        modern WebAuthn. When a registered user focuses the username input,
+        the browser suggests their passkeys in the autofill dropdown. One
+        tap → biometrics → logged in. No username typing.
+      </p>
+
+      <pre data-lang="jsx"><code>import { usePasskey, useConditionalMediation } from 'webauthn-passkey/react';
+
+export function LoginWithAutofill() {
+  const { client, login } = usePasskey({ endpoints: { /* ... */ } });
+
+  const { ref, supported, listening } = useConditionalMediation({
+    client,
+    onCredential: (result) => {
+      console.log('Welcome back,', result.username);
+    },
+    onError: (err) =&gt; {
+      console.error('Autofill failed:', err);
+    },
+  });
+
+  return (
+    &lt;form&gt;
+      &lt;input
+        ref={ref}
+        type="text"
+        name="username"
+        autoComplete="username webauthn"
+        placeholder="liora"
+      /&gt;
+      {supported &amp;&amp; listening &amp;&amp; (
+        &lt;p&gt;Passkey autofill is active — click the dropdown arrow.&lt;/p&gt;
+      )}
+    &lt;/form&gt;
+  );
+}</code></pre>
+
+      <div class="callout warning">
+        <p class="callout-title">The autocomplete attribute is required</p>
+        <p>
+          The input must have <code>autoComplete="username webauthn"</code>.
+          Without it, the browser won't show the passkey picker.
+        </p>
+      </div>
+
+      <h2 id="button">The PasskeyButton component</h2>
+
+      <pre data-lang="jsx"><code>import { PasskeyButton } from 'webauthn-passkey/react';
+
+export function Login() {
+  const { client } = usePasskey({ endpoints: { /* ... */ } });
+
+  return (
+    &lt;PasskeyButton
+      client={client}
+      username="liora"
+      onSuccess={(result) =&gt; console.log('Welcome,', result.username)}
+      onError={(err) =&gt; console.error(err)}
+    /&gt;
+  );
+}</code></pre>
+
+      <p>
+        Handles loading state, error state, and click handling automatically.
+        Customize with standard button props (<code>className</code>,
+        <code>style</code>, <code>disabled</code>) and children.
+      </p>
+
+      <h2 id="capabilities">Feature detection</h2>
+
+      <pre data-lang="jsx"><code>import { Capabilities } from 'webauthn-passkey/react';
+
+export function Login() {
+  const [caps, setCaps] = useState(null);
+
+  useEffect(() =&gt; {
+    Capabilities.detect().then(setCaps);
+  }, []);
+
+  if (!caps) return &lt;p&gt;Detecting…&lt;/p&gt;;
+  if (!caps.webauthn) return &lt;p&gt;Your browser does not support passkeys.&lt;/p&gt;;
+
+  return (
+    &lt;div&gt;
+      {caps.platformAuthenticator &amp;&amp; &lt;p&gt;Biometric login available&lt;/p&gt;}
+      {caps.hybridTransport &amp;&amp; &lt;p&gt;Cross-device login available&lt;/p&gt;}
+      {caps.conditionalMediation &amp;&amp; &lt;p&gt;Passkey autofill available&lt;/p&gt;}
     &lt;/div&gt;
   );
 }</code></pre>
 
       <h2 id="context">Global auth context (optional)</h2>
-      <p>
-        If multiple components need auth state, wrap the hook in a context:
-      </p>
 
-      <pre data-lang="javascript"><code>// src/context/AuthContext.jsx
+      <pre data-lang="jsx"><code>// src/context/AuthContext.jsx
 import { createContext, useContext, useState } from 'react';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
+import { usePasskey } from 'webauthn-passkey/react';
 
 const AuthContext = createContext(null);
 
-const client = new WebAuthnClient({
-  endpoints: {
-    registerOptions: (u) =&gt;
-      `/api/register/options?username=${encodeURIComponent(u)}`,
-    registerVerify: () =&gt; '/api/register/verify',
-    loginOptions: (u) =&gt;
-      `/api/login/options?username=${encodeURIComponent(u)}`,
-    loginVerify: () =&gt; '/api/login/verify',
-  },
-});
-
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const passkey = usePasskey({ endpoints: { /* ... */ } });
 
   async function login(username) {
-    setLoading(true);
-    try {
-      const result = await client.login(username);
-      setUser({ username: result.username });
-      return result;
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function logout() {
-    setUser(null);
+    const result = await passkey.login(username);
+    setUser({ username: result.username });
+    return result;
   }
 
   return (
-    &lt;AuthContext.Provider value={{ user, login, logout, loading }}&gt;
+    &lt;AuthContext.Provider value={{ user, login, logout: () =&gt; setUser(null), ...passkey }}&gt;
       {children}
     &lt;/AuthContext.Provider&gt;
   );
@@ -209,35 +197,40 @@ export function useAuth() {
   return useContext(AuthContext);
 }</code></pre>
 
-      <p>Then use it anywhere:</p>
+      <h2 id="nextjs">Next.js</h2>
+      <p>
+        For Next.js App Router, use the identical API — just import from
+        <code>webauthn-passkey/nextjs</code> instead:
+      </p>
 
-      <pre data-lang="javascript"><code>function Dashboard() {
-  const { user, logout } = useAuth();
+      <pre data-lang="jsx"><code>'use client';
+
+import { usePasskey, PasskeyButton } from 'webauthn-passkey/nextjs';
+
+export default function LoginPage() {
+  const { client, login, loading } = usePasskey({ endpoints: { /* ... */ } });
+
   return (
-    &lt;div&gt;
-      &lt;p&gt;Welcome, {user?.username}&lt;/p&gt;
-      &lt;button onClick={logout}&gt;Logout&lt;/button&gt;
-    &lt;/div&gt;
+    &lt;PasskeyButton
+      client={client}
+      username="liora"
+      onSuccess={(result) =&gt; console.log('Welcome,', result.username)}
+    /&gt;
   );
 }</code></pre>
 
-      <h2 id="nextjs">Next.js</h2>
       <p>
-        For Next.js App Router, see the <a href="nextjs.html">Next.js page</a>.
-        Key points:
+        The <code>'use client'</code> directive is built into the Next.js
+        wrapper — no need to add it yourself.
       </p>
-      <ul>
-        <li>Mark components with <code>'use client'</code></li>
-        <li>Backend uses the <code>HonoAdapter</code> in route handlers</li>
-        <li>Works on both Node and Edge runtimes</li>
-      </ul>
 
       <h2 id="next">Next steps</h2>
       <ul>
         <li><a href="vue.html">Vue 3</a> — the Composition API equivalent</li>
-        <li><a href="svelte.html">Svelte</a> — reactive stores</li>
+        <li><a href="svelte.html">Svelte</a> — stores and actions</li>
         <li><a href="nextjs.html">Next.js</a> — full-stack React</li>
         <li><a href="../guides/typescript.html">TypeScript guide</a></li>
+        <li><a href="../guides/security.html">Security guide</a></li>
       </ul>
 
       <footer class="footer">
@@ -249,7 +242,6 @@ export function useAuth() {
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

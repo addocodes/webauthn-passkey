@@ -25,7 +25,7 @@
       </p>
 
       <div class="callout info">
-        <p class="callout-title">📋 What you need</p>
+        <p class="callout-title">What you need</p>
         <p>
           Node.js 18 or newer. A modern browser with passkey support (Chrome 108+,
           Safari 16+, Edge 108+, Firefox 119+). Nothing else.
@@ -33,9 +33,7 @@
       </div>
 
       <h2 id="what">What you'll build</h2>
-      <p>
-        A minimal but complete passkey authentication demo with:
-      </p>
+      <p>A minimal but complete passkey authentication demo with:</p>
       <ul>
         <li>User registration via passkey (creates a biometric credential)</li>
         <li>Passwordless login (verifies signature against the stored public key)</li>
@@ -69,22 +67,11 @@ npm init -y
 npm install express webauthn-passkey</code></pre>
 
       <h2 id="step-2">Step 2 — Create the backend</h2>
-      <p>
-        The backend needs to do three things:
-      </p>
+      <p>The backend needs to do three things:</p>
       <ol>
-        <li>
-          <strong>Configure the WebAuthn core</strong> with your RP identity
-          (name, domain, origin).
-        </li>
-        <li>
-          <strong>Mount the API endpoints</strong> — four routes that handle
-          register/options, register/verify, login/options, and login/verify.
-        </li>
-        <li>
-          <strong>Serve the frontend</strong> — both your own files and the
-          package's UMD build so the browser can load it.
-        </li>
+        <li><strong>Configure the WebAuthn core</strong> with your RP identity (name, domain, origin).</li>
+        <li><strong>Mount the API endpoints</strong> — four routes that handle register/options, register/verify, login/options, and login/verify.</li>
+        <li><strong>Serve the frontend</strong> — both your own files and the package's UMD build so the browser can load it.</li>
       </ol>
 
       <p>Create <strong><code>server.js</code></strong>:</p>
@@ -147,35 +134,23 @@ app.listen(5000, () => {
           <tr>
             <td><code>rpId</code></td>
             <td><code>'localhost'</code></td>
-            <td>
-              The registrable domain. Must be a <strong>suffix</strong> of the origin.
-              For <code>https://app.example.com</code>, valid values are
-              <code>example.com</code> or <code>app.example.com</code>.
-            </td>
+            <td>The registrable domain. Must be a <strong>suffix</strong> of the origin. For <code>https://app.example.com</code>, valid values are <code>example.com</code> or <code>app.example.com</code>.</td>
           </tr>
           <tr>
             <td><code>origin</code></td>
             <td><code>'http://localhost:5000'</code></td>
-            <td>
-              The exact origin of your frontend page. No trailing slash. No path.
-              Must include port. This is verified against the browser's
-              <code>clientDataJSON.origin</code>.
-            </td>
+            <td>The exact origin of your frontend page. No trailing slash. No path. Must include port. This is verified against the browser's <code>clientDataJSON.origin</code>.</td>
           </tr>
           <tr>
             <td><code>storage</code></td>
             <td><code>new MemoryStorage()</code></td>
-            <td>
-              Development-only in-memory store. All data is lost on restart.
-              See <a href="reference/storage.html">Storage backends</a> for
-              production options.
-            </td>
+            <td>Development-only in-memory store. All data is lost on restart. See <a href="reference/storage.html">Storage backends</a> for production options.</td>
           </tr>
         </tbody>
       </table>
 
       <div class="callout warning">
-        <p class="callout-title">⚠️ Origin must match exactly</p>
+        <p class="callout-title">Origin must match exactly</p>
         <p>
           <code>http://localhost:5000</code> is not the same as
           <code>http://localhost:5000/</code> or <code>http://127.0.0.1:5000</code>.
@@ -224,7 +199,7 @@ app.listen(5000, () => {
         &lt;input
           type="text"
           id="register-username"
-          placeholder="e.g. liora"
+          placeholder="liora"
           autocomplete="username webauthn"
           required
         /&gt;
@@ -244,7 +219,7 @@ app.listen(5000, () => {
         &lt;input
           type="text"
           id="login-username"
-          placeholder="e.g. liora"
+          placeholder="liora"
           autocomplete="username webauthn"
           required
         /&gt;
@@ -288,12 +263,12 @@ app.listen(5000, () => {
 
 const auth = new WebAuthnPasskey.WebAuthnClient({
   endpoints: {
-    registerOptions: (u) =>
+    registerOptions: (u) =&gt;
       `/api/register/options?username=${encodeURIComponent(u)}`,
-    registerVerify: () => '/api/register/verify',
-    loginOptions: (u) =>
+    registerVerify: () =&gt; '/api/register/verify',
+    loginOptions: (u) =&gt;
       `/api/login/options?username=${encodeURIComponent(u)}`,
-    loginVerify: () => '/api/login/verify',
+    loginVerify: () =&gt; '/api/login/verify',
   },
 });
 
@@ -331,11 +306,11 @@ function setLoading(button, loading) {
 
 // ==================== 4. Tab switching ====================
 
-tabs.forEach((tab) => {
-  tab.addEventListener('click', () => {
-    tabs.forEach((t) => t.classList.remove('active'));
+tabs.forEach((tab) =&gt; {
+  tab.addEventListener('click', () =&gt; {
+    tabs.forEach((t) =&gt; t.classList.remove('active'));
     tab.classList.add('active');
-    Object.values(panels).forEach((p) => p.classList.remove('active'));
+    Object.values(panels).forEach((p) =&gt; p.classList.remove('active'));
     panels[tab.dataset.tab].classList.add('active');
     clearStatus();
   });
@@ -343,7 +318,7 @@ tabs.forEach((tab) => {
 
 // ==================== 5. Register ====================
 
-registerForm.addEventListener('submit', async (e) => {
+registerForm.addEventListener('submit', async (e) =&gt; {
   e.preventDefault();
   clearStatus();
 
@@ -357,15 +332,15 @@ registerForm.addEventListener('submit', async (e) => {
   showStatus('Waiting for your browser prompt…', 'info');
 
   try {
-    await auth.register(username);
-    showStatus(`✅ Passkey created for "${username}". You can now log in.`, 'success');
+    await auth.register(username, 'Liora Addo');
+    showStatus(`Passkey created for "${username}". You can now log in.`, 'success');
     registerForm.reset();
   } catch (err) {
     const msg = err?.message || 'Registration failed.';
     if (msg.includes('cancel') || msg.includes('NotAllowed')) {
       showStatus('Registration cancelled.', 'error');
     } else {
-      showStatus(`❌ ${msg}`, 'error');
+      showStatus(`Failed: ${msg}`, 'error');
     }
   } finally {
     setLoading(registerBtn, false);
@@ -374,7 +349,7 @@ registerForm.addEventListener('submit', async (e) => {
 
 // ==================== 6. Login ====================
 
-loginForm.addEventListener('submit', async (e) => {
+loginForm.addEventListener('submit', async (e) =&gt; {
   e.preventDefault();
   clearStatus();
 
@@ -389,14 +364,14 @@ loginForm.addEventListener('submit', async (e) => {
 
   try {
     await auth.login(username);
-    showStatus(`✅ Welcome back, ${username}!`, 'success');
+    showStatus('Welcome back, Liora Addo!', 'success');
     loginForm.reset();
   } catch (err) {
     const msg = err?.message || 'Login failed.';
     if (msg.includes('cancel') || msg.includes('NotAllowed')) {
       showStatus('Login cancelled.', 'error');
     } else {
-      showStatus(`❌ ${msg}`, 'error');
+      showStatus(`Failed: ${msg}`, 'error');
     }
   } finally {
     setLoading(loginBtn, false);
@@ -407,7 +382,7 @@ loginForm.addEventListener('submit', async (e) => {
 
 if (!window.PublicKeyCredential) {
   showStatus(
-    '⚠️ This browser does not support WebAuthn. Try Chrome, Safari, Edge, or Firefox on a recent OS.',
+    'This browser does not support WebAuthn. Try Chrome, Safari, Edge, or Firefox on a recent OS.',
     'error'
   );
   registerBtn.disabled = true;
@@ -570,11 +545,11 @@ h1 { font-size: 1.5rem; }
         <li>Switch to the <strong>Login</strong> tab</li>
         <li>Enter the same username, click <strong>Sign In</strong></li>
         <li>Authenticate with biometrics again</li>
-        <li>You see "✅ Welcome back, liora!"</li>
+        <li>You see "Welcome back, Liora Addo!"</li>
       </ol>
 
       <div class="callout success">
-        <p class="callout-title">✅ Done!</p>
+        <p class="callout-title">Done</p>
         <p>
           You've implemented full passkey authentication. The browser stored the
           private key in your device's secure enclave. Your server stored only the
@@ -582,64 +557,174 @@ h1 { font-size: 1.5rem; }
         </p>
       </div>
 
-      <h2 id="what-happened">What happens under the hood?</h2>
+      <h2 id="registration-flow">Registration flow</h2>
+      <p>
+        When the user clicks <strong>Create Passkey</strong>, the browser and
+        your server coordinate through eight steps: request a challenge,
+        generate a keypair, verify the attestation, and store the public key.
+      </p>
 
-      <h3>Registration flow</h3>
-      <pre data-lang="text"><code>1. Frontend: auth.register('liora')
-2. Client:   GET /api/register/options?username=liora
-3. Server:   Generates 32-byte challenge, stores it, returns:
-             {
-               challengeKey: "abc...",
-               publicKey: {
-                 challenge: "base64url...",
-                 rp: { name: "Passkey Demo", id: "localhost" },
-                 user: { id: "...", name: "liora", displayName: "liora" },
-                 pubKeyCredParams: [{ alg: -7 }, { alg: -257 }],
-                 ...
-               }
-             }
-4. Client:   navigator.credentials.create({ publicKey })
-5. Browser:  Prompts for biometrics → authenticator generates P-256 keypair
-             → signs challenge with private key
-             → returns { id, rawId, response: { attestationObject, clientDataJSON } }
-6. Client:   POST /api/register/verify
-             { challengeKey, username, response }
-7. Server:   ✓ Verifies challenge matches
-             ✓ Verifies clientDataJSON.type === 'webauthn.create'
-             ✓ Verifies origin matches
-             ✓ Verifies rpIdHash === sha256('localhost')
-             ✓ Extracts public key from attestationObject
-             ✓ Stores { credentialId, publicKey, counter: 0 } for user
-8. Client:   Shows "✅ Passkey created"</code></pre>
+      <div class="flow-diagram">
+        <div class="flow-vertical">
+          <div class="flow-step client">
+            <div class="flow-step-title">1. Client</div>
+            <div class="flow-step-body">
+              <code>auth.register('liora', 'Liora Addo')</code>
+            </div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step client">
+            <div class="flow-step-title">2. Client</div>
+            <div class="flow-step-body">
+              <code>GET /api/register/options?username=liora</code>
+            </div>
+            <div class="flow-label">→ receives challenge + options</div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step server">
+            <div class="flow-step-title">3. Server</div>
+            <div class="flow-step-body">
+              Generates 32-byte challenge<br>
+              Stores against <code>challengeKey</code><br>
+              Returns <code>publicKey</code> with all 4 algorithms
+            </div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step browser">
+            <div class="flow-step-title">4. Browser</div>
+            <div class="flow-step-body">
+              <code>navigator.credentials.create({ publicKey })</code>
+            </div>
+            <div class="flow-label">OS prompts for Touch ID / Windows Hello / Face ID</div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step browser">
+            <div class="flow-step-title">5. Authenticator</div>
+            <div class="flow-step-body">
+              Generates ES256 / ES384 / RS256 / EdDSA keypair<br>
+              Signs the challenge with the private key<br>
+              Private key stays in secure enclave
+            </div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step client">
+            <div class="flow-step-title">6. Client</div>
+            <div class="flow-step-body">
+              <code>POST /api/register/verify</code>
+            </div>
+            <div class="flow-label">{ challengeKey, username, response }</div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step server">
+            <div class="flow-step-title">7. Server</div>
+            <div class="flow-step-body">
+              Verifies challenge, origin, rpIdHash<br>
+              Extracts public key from COSE<br>
+              Stores <code>{ credentialId, publicKey, counter }</code>
+            </div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step success">
+            <div class="flow-step-title">8. Done</div>
+            <div class="flow-step-body">
+              <code>{ verified: true, username: 'liora' }</code>
+            </div>
+            <div class="flow-label">UI: "Passkey created"</div>
+          </div>
+        </div>
 
-      <h3>Login flow</h3>
-      <pre data-lang="text"><code>1. Frontend: auth.login('liora')
-2. Client:   GET /api/login/options?username=liora
-3. Server:   Generates NEW 32-byte challenge, returns:
-             {
-               challengeKey: "xyz...",
-               publicKey: {
-                 challenge: "base64url...",
-                 rpId: "localhost",
-                 allowCredentials: [{ id: "credId..." }],
-                 ...
-               }
-             }
-4. Client:   navigator.credentials.get({ publicKey })
-5. Browser:  Prompts for biometrics → authenticator finds credential
-             → signs (authData || sha256(clientDataJSON)) with private key
-             → returns { id, response: { authenticatorData, signature, clientDataJSON } }
-6. Client:   POST /api/login/verify
-             { challengeKey, username, response }
-7. Server:   ✓ Verifies challenge matches (single-use!)
-             ✓ Verifies clientDataJSON.type === 'webauthn.get'
-             ✓ Verifies origin matches
-             ✓ Looks up public key for credential ID
-             ✓ Verifies signature using public key
-             ✓ Verifies rpIdHash
-             ✓ Checks counter didn't regress
-             ✓ Updates counter
-8. Client:   Shows "✅ Welcome back"</code></pre>
+        <div class="flow-legend">
+          <span class="flow-legend-item"><span class="flow-legend-swatch client"></span>Client</span>
+          <span class="flow-legend-item"><span class="flow-legend-swatch browser"></span>Browser / Authenticator</span>
+          <span class="flow-legend-item"><span class="flow-legend-swatch server"></span>Server</span>
+          <span class="flow-legend-item"><span class="flow-legend-swatch success"></span>Success</span>
+        </div>
+      </div>
+
+      <h2 id="login-flow">Login flow</h2>
+      <p>
+        Login issues a fresh single-use challenge, the authenticator signs it
+        with the stored private key, and the server verifies with the stored
+        public key. No shared secret ever crosses the wire.
+      </p>
+
+      <div class="flow-diagram">
+        <div class="flow-vertical">
+          <div class="flow-step client">
+            <div class="flow-step-title">1. Client</div>
+            <div class="flow-step-body">
+              <code>auth.login('liora')</code>
+            </div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step client">
+            <div class="flow-step-title">2. Client</div>
+            <div class="flow-step-body">
+              <code>GET /api/login/options?username=liora</code>
+            </div>
+            <div class="flow-label">→ receives fresh challenge + allowCredentials</div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step server">
+            <div class="flow-step-title">3. Server</div>
+            <div class="flow-step-body">
+              Generates NEW 32-byte challenge<br>
+              Looks up user's registered credentials<br>
+              Returns <code>allowCredentials</code> list
+            </div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step browser">
+            <div class="flow-step-title">4. Browser</div>
+            <div class="flow-step-body">
+              <code>navigator.credentials.get({ publicKey })</code>
+            </div>
+            <div class="flow-label">OS prompts for biometrics</div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step browser">
+            <div class="flow-step-title">5. Authenticator</div>
+            <div class="flow-step-body">
+              Finds the stored credential<br>
+              Signs <code>authData || sha256(clientDataJSON)</code><br>
+              Returns signature + authenticatorData
+            </div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step client">
+            <div class="flow-step-title">6. Client</div>
+            <div class="flow-step-body">
+              <code>POST /api/login/verify</code>
+            </div>
+            <div class="flow-label">{ challengeKey, username, response }</div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step server">
+            <div class="flow-step-title">7. Server</div>
+            <div class="flow-step-body">
+              Verifies challenge (single-use)<br>
+              Verifies origin, rpIdHash<br>
+              Verifies signature with stored public key<br>
+              Checks counter didn't regress
+            </div>
+          </div>
+          <div class="flow-arrow">↓</div>
+          <div class="flow-step success">
+            <div class="flow-step-title">8. Done</div>
+            <div class="flow-step-body">
+              <code>{ verified: true, username: 'liora' }</code>
+            </div>
+            <div class="flow-label">UI: "Welcome back, Liora Addo!"</div>
+          </div>
+        </div>
+
+        <div class="flow-legend">
+          <span class="flow-legend-item"><span class="flow-legend-swatch client"></span>Client</span>
+          <span class="flow-legend-item"><span class="flow-legend-swatch browser"></span>Browser / Authenticator</span>
+          <span class="flow-legend-item"><span class="flow-legend-swatch server"></span>Server</span>
+          <span class="flow-legend-item"><span class="flow-legend-swatch success"></span>Success</span>
+        </div>
+      </div>
 
       <h2 id="common-errors">Common errors and fixes</h2>
 
@@ -667,9 +752,7 @@ h1 { font-size: 1.5rem; }
       </ul>
 
       <h3>"WebAuthnPasskey is not defined"</h3>
-      <p>
-        The UMD script didn't load. Check that:
-      </p>
+      <p>The UMD script didn't load. Check that:</p>
       <ul>
         <li><code>/vendor/webauthn-passkey/frontend.umd.js</code> returns 200 in DevTools</li>
         <li>The script tag comes <strong>before</strong> <code>app.js</code></li>

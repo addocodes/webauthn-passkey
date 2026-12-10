@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Next.js (frontend) — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Next.js App Router client components. Client components, hooks, route handlers." />
+  <meta name="description" content="Use webauthn-passkey with Next.js App Router. First-party wrapper, client components, conditional UI." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -20,106 +20,19 @@
 
       <h1>Next.js (frontend)</h1>
       <p class="lead">
-        For Next.js App Router, mark auth components with
-        <code>'use client'</code>. The backend uses the
-        <code>HonoAdapter</code> in a route handler — see the
-        <a href="../backend/nextjs.html">Next.js backend page</a>.
+        The package ships a first-party Next.js wrapper at
+        <code>webauthn-passkey/nextjs</code>. It's identical to the React
+        wrapper but pre-marked with <code>'use client'</code> — no need to add
+        it yourself.
       </p>
 
       <h2 id="install">Installation</h2>
       <pre data-lang="bash"><code>npm install webauthn-passkey
-# or if starting fresh
-npx create-next-app@latest my-app</code></pre>
+# next is a peer dependency</code></pre>
 
       <h2 id="client-component">Client component</h2>
 
-      <pre data-lang="javascript"><code>// app/components/LoginButton.jsx
-'use client';
-
-import { useState } from 'react';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
-
-export default function LoginButton() {
-  const [username, setUsername] = useState('liora');
-  const [status, setStatus] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  const [client] = useState(
-    () =&gt; new WebAuthnClient({
-      endpoints: {
-        registerOptions: (u) =&gt;
-          `/api/webauthn/register/options?username=${encodeURIComponent(u)}`,
-        registerVerify: () =&gt; '/api/webauthn/register/verify',
-        loginOptions: (u) =&gt;
-          `/api/webauthn/login/options?username=${encodeURIComponent(u)}`,
-        loginVerify: () =&gt; '/api/webauthn/login/verify',
-      },
-    })
-  );
-
-  async function handleRegister() {
-    setLoading(true);
-    setStatus('Waiting for biometric prompt…');
-    try {
-      await client.register(username, 'Liora Addo');
-      setStatus(`✅ Passkey created for "${username}".`);
-    } catch (e) {
-      setStatus(
-        e.name === 'NotAllowedError'
-          ? 'Registration cancelled.'
-          : `❌ ${e.message}`
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleLogin() {
-    setLoading(true);
-    setStatus('Waiting for biometric prompt…');
-    try {
-      await client.login(username);
-      setStatus('✅ Welcome back, Liora Addo!');
-    } catch (e) {
-      setStatus(
-        e.name === 'NotAllowedError'
-          ? 'Login cancelled.'
-          : `❌ ${e.message}`
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    &lt;div className="login-card"&gt;
-      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
-
-      &lt;input
-        type="text"
-        value={username}
-        onChange={(e) =&gt; setUsername(e.target.value)}
-        placeholder="liora"
-        autoComplete="username webauthn"
-        disabled={loading}
-      /&gt;
-
-      &lt;button onClick={handleRegister} disabled={loading}&gt;
-        {loading ? 'Waiting…' : 'Create Passkey'}
-      &lt;/button&gt;
-
-      &lt;button onClick={handleLogin} disabled={loading}&gt;
-        {loading ? 'Waiting…' : 'Sign In'}
-      &lt;/button&gt;
-
-      {status &amp;&amp; &lt;p className="status"&gt;{status}&lt;/p&gt;}
-    &lt;/div&gt;
-  );
-}</code></pre>
-
-      <h2 id="page">Using the component</h2>
-
-      <pre data-lang="javascript"><code>// app/login/page.jsx
+      <pre data-lang="jsx"><code>// app/login/page.jsx
 import LoginButton from '../components/LoginButton';
 
 export default function LoginPage() {
@@ -130,12 +43,104 @@ export default function LoginPage() {
   );
 }</code></pre>
 
+      <pre data-lang="jsx"><code>// app/components/LoginButton.jsx
+import { useState } from 'react';
+import { usePasskey } from 'webauthn-passkey/nextjs';
+
+export default function LoginButton() {
+  const [username, setUsername] = useState('liora');
+  const [status, setStatus] = useState('');
+
+  const { register, login, loading } = usePasskey({
+    endpoints: {
+      registerOptions: (u) =&gt; `/api/webauthn/register/options?username=${u}`,
+      registerVerify: () =&gt; '/api/webauthn/register/verify',
+      loginOptions: (u) =&gt; `/api/webauthn/login/options?username=${u}`,
+      loginVerify: () =&gt; '/api/webauthn/login/verify',
+    },
+  });
+
+  async function handleRegister() {
+    setStatus('Waiting…');
+    try {
+      await register(username, 'Liora Addo');
+      setStatus('Passkey created');
+    } catch (e) {
+      setStatus(
+        e.name === 'NotAllowedError' ? 'Cancelled.' : `Failed: ${e.message}`
+      );
+    }
+  }
+
+  async function handleLogin() {
+    setStatus('Waiting…');
+    try {
+      await login(username);
+      setStatus('Welcome back, Liora Addo!');
+    } catch (e) {
+      setStatus(
+        e.name === 'NotAllowedError' ? 'Cancelled.' : `Failed: ${e.message}`
+      );
+    }
+  }
+
+  return (
+    &lt;div className="login-card"&gt;
+      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
+      &lt;input
+        type="text"
+        value={username}
+        onChange={(e) =&gt; setUsername(e.target.value)}
+        autoComplete="username webauthn"
+      /&gt;
+      &lt;button onClick={handleRegister} disabled={loading}&gt;
+        {loading ? 'Waiting…' : 'Create Passkey'}
+      &lt;/button&gt;
+      &lt;button onClick={handleLogin} disabled={loading}&gt;
+        {loading ? 'Waiting…' : 'Sign In'}
+      &lt;/button&gt;
+      {status &amp;&amp; &lt;p&gt;{status}&lt;/p&gt;}
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+      <h2 id="conditional-ui">Conditional UI (passkey autofill)</h2>
+      <p>
+        The Next.js wrapper also exposes <code>useConditionalMediation</code>:
+      </p>
+
+      <pre data-lang="jsx"><code>'use client';
+
+import { usePasskey, useConditionalMediation } from 'webauthn-passkey/nextjs';
+
+export function LoginWithAutofill() {
+  const { client } = usePasskey({ endpoints: { /* ... */ } });
+
+  const { ref, supported, listening } = useConditionalMediation({
+    client,
+    onCredential: (result) =&gt; console.log('Welcome,', result.username),
+    onError: (err) =&gt; console.error(err),
+  });
+
+  return (
+    &lt;div&gt;
+      &lt;input ref={ref} type="text" autoComplete="username webauthn" /&gt;
+      {supported &amp;&amp; listening &amp;&amp; &lt;p&gt;Autofill active&lt;/p&gt;}
+    &lt;/div&gt;
+  );
+}</code></pre>
+
       <h2 id="api-route">API route (Hono adapter)</h2>
+      <p>
+        The backend uses the Hono adapter in a route handler — see the
+        <a href="../backend/nextjs.html">Next.js backend page</a> for the full
+        setup with security options and attestation.
+      </p>
 
       <pre data-lang="javascript"><code>// app/api/webauthn/[...slug]/route.js
 import { Hono } from 'hono';
 import { handle } from 'hono/vercel';
-import { WebAuthn, HonoAdapter } from 'webauthn-passkey';
+import { WebAuthn, HonoAdapter, TrustStore } from 'webauthn-passkey';
 import { PrismaStorage } from '@/lib/PrismaStorage';
 
 const app = new Hono();
@@ -145,6 +150,11 @@ const wa = new WebAuthn({
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new PrismaStorage(),
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
 });
 
 new HonoAdapter(wa).mount(app, '/api/webauthn');
@@ -153,15 +163,12 @@ export const GET = handle(app);
 export const POST = handle(app);</code></pre>
 
       <h2 id="edge">Edge runtime</h2>
-      <p>
-        To run on the Edge, add:
-      </p>
-
+      <p>To run on the Edge, add:</p>
       <pre data-lang="javascript"><code>export const runtime = 'edge';</code></pre>
 
       <p>
-        Then use a compatible storage adapter
-        (<code>@vercel/kv</code> or <code>@vercel/postgres</code>) — see
+        Then use a compatible storage adapter (<code>@vercel/kv</code> or
+        <code>@vercel/postgres</code>) — see
         <a href="../reference/storage.html">Storage</a>.
       </p>
 
@@ -181,7 +188,6 @@ export const POST = handle(app);</code></pre>
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

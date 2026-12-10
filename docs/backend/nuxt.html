@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nuxt 3 (backend) — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Nuxt 3. Nitro server routes, Node adapter, session management." />
+  <meta name="description" content="Use webauthn-passkey with Nuxt 3. Nitro server routes, Node adapter, session management, security options." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -22,15 +22,9 @@
       <p class="lead">
         Mount the WebAuthn routes as Nitro server routes. Nuxt 3's server
         routes give you raw Node <code>req</code>/<code>res</code>, so the
-        <code>NodeAdapter</code> is a natural fit.
+        <code>NodeAdapter</code> is a natural fit — with full access to
+        security, attestation, and credential management.
       </p>
-
-      <div class="callout info">
-        <p class="callout-title">📦 What you need</p>
-        <p>
-          <code>nuxt</code> and <code>webauthn-passkey</code>.
-        </p>
-      </div>
 
       <h2 id="install">Installation</h2>
       <pre data-lang="bash"><code>npm install webauthn-passkey</code></pre>
@@ -41,10 +35,7 @@
         <code>server/api/webauthn/[...].js</code>:
       </p>
 
-      <pre data-lang="javascript"><code>import {
-  WebAuthn,
-  NodeAdapter,
-} from 'webauthn-passkey';
+      <pre data-lang="javascript"><code>import { WebAuthn, NodeAdapter } from 'webauthn-passkey';
 import { PrismaStorage } from '~/server/utils/PrismaStorage';
 
 const wa = new WebAuthn({
@@ -56,76 +47,139 @@ const wa = new WebAuthn({
 
 const handler = new NodeAdapter(wa, { basePath: '/api/webauthn' }).handler();
 
-export default defineEventHandler(async (event) => {
-  // Pass the raw Node req/res to the adapter
-  return handler(event.node.req, event.node.res);
+export default defineEventHandler((event) =&gt;
+  handler(event.node.req, event.node.res)
+);</code></pre>
+
+      <h2 id="security">Security options</h2>
+      <pre data-lang="javascript"><code>import { WebAuthn, TrustStore } from 'webauthn-passkey';
+
+const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; console.info('login_ok', ctx),
+  },
 });</code></pre>
 
-      <p>The routes are now live at:</p>
-      <ul>
-        <li><code>GET  /api/webauthn/register/options</code></li>
-        <li><code>POST /api/webauthn/register/verify</code></li>
-        <li><code>GET  /api/webauthn/login/options</code></li>
-        <li><code>POST /api/webauthn/login/verify</code></li>
-      </ul>
+      <h2 id="attestation">Attestation</h2>
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  // ...
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  allowedAaguids: ['cb69481e8ff7403993ec0a2729a154a8'],
+  requireAttestation: true,
+});</code></pre>
 
-      <h2 id="nitro-storage">Nitro storage</h2>
-      <p>
-        If you prefer to use Nuxt's built-in key-value store (works on
-        Cloudflare, Vercel, and self-hosted), write a small storage adapter:
-      </p>
+      <h2 id="credential-management">Credential management routes</h2>
+      <pre data-lang="javascript"><code>// server/api/passkeys/index.get.js
+export default defineEventHandler(async (event) =&gt; {
+  const session = await getUserSession(event);
+  return wa.listCredentials({ username: session.user.username });
+});
 
+// server/api/passkeys/[id].patch.js
+export default defineEventHandler(async (event) =&gt; {
+  const session = await getUserSession(event);
+  const body = await readBody(event);
+  return wa.renameCredential({
+    username: session.user.username,
+    credentialId: event.context.params.id,
+    name: body.name,
+  });
+});
+
+// server/api/passkeys/[id].delete.js
+export default defineEventHandler(async (event) =&gt; {
+  const session = await getUserSession(event);
+  return wa.removeCredential({
+    username: session.user.username,
+    credentialId: event.context.params.id,
+  });
+});</code></pre>
+
+      <h2 id="nitro-storage">Nitro storage adapter</h2>
       <pre data-lang="javascript"><code>// server/utils/NitroStorage.js
 import { StorageAdapter } from 'webauthn-passkey';
 
 export class NitroStorage extends StorageAdapter {
   async getUserByUsername(username) {
-    const storage = useStorage('webauthn');
-    return (await storage.getItem(`user:${username}`)) || null;
+    return useStorage('webauthn').getItem(`user:${username}`);
   }
 
   async saveUser({ id, username }) {
-    const storage = useStorage('webauthn');
     const user = { id, username, credentials: [] };
-    await storage.setItem(`user:${username}`, user);
+    await useStorage('webauthn').setItem(`user:${username}`, user);
     return user;
   }
 
-  async saveCredential({ username, credentialId, publicKey, counter }) {
-    const storage = useStorage('webauthn');
+  async saveCredential({ username, credentialId, publicKey, counter, createdAt, aaguid }) {
     const user = await this.getUserByUsername(username);
-    user.credentials.push({ id: credentialId, publicKey, counter });
-    await storage.setItem(`user:${username}`, user);
+    user.credentials.push({
+      id: credentialId,
+      publicKey,
+      counter,
+      createdAt,
+      aaguid,
+    });
+    await useStorage('webauthn').setItem(`user:${username}`, user);
   }
 
   async updateCredentialCounter(username, credentialId, counter) {
-    const storage = useStorage('webauthn');
     const user = await this.getUserByUsername(username);
     if (!user) return;
-    const cred = user.credentials.find((c) => Buffer.from(c.id).equals(credentialId));
+    const cred = user.credentials.find((c) =&gt; Buffer.from(c.id).equals(credentialId));
     if (cred) cred.counter = counter;
-    await storage.setItem(`user:${username}`, user);
+    await useStorage('webauthn').setItem(`user:${username}`, user);
   }
 
   async saveChallenge(key, data) {
-    const storage = useStorage('webauthn');
-    await storage.setItem(`challenge:${key}`, data);
+    await useStorage('webauthn').setItem(`challenge:${key}`, data);
   }
 
   async consumeChallenge(key) {
-    const storage = useStorage('webauthn');
-    const data = await storage.getItem(`challenge:${key}`);
-    await storage.removeItem(`challenge:${key}`);
+    // Note: Use Redis or Postgres for production — Nitro storage is not atomic
+    const data = await useStorage('webauthn').getItem(`challenge:${key}`);
+    await useStorage('webauthn').removeItem(`challenge:${key}`);
     return data;
+  }
+
+  async listCredentials(username) {
+    const user = await this.getUserByUsername(username);
+    if (!user) return [];
+    return user.credentials.map((c) =&gt; ({
+      id: require('webauthn-passkey').Core.base64url.encode(c.id),
+      createdAt: c.createdAt,
+      lastUsedAt: null,
+      deviceName: null,
+      backupEligible: false,
+      backupState: false,
+      aaguid: c.aaguid,
+    }));
+  }
+
+  async removeCredential(username, credentialId) {
+    const user = await this.getUserByUsername(username);
+    if (!user) return false;
+    const before = user.credentials.length;
+    user.credentials = user.credentials.filter((c) =&gt; !Buffer.from(c.id).equals(credentialId));
+    await useStorage('webauthn').setItem(`user:${username}`, user);
+    return user.credentials.length &lt; before;
   }
 }</code></pre>
 
       <h2 id="sessions">Session management</h2>
-      <p>
-        Use Nuxt's built-in <code>useSession</code> (from
-        <code>nuxt-auth-utils</code>) or <code>iron-session</code>:
-      </p>
-
       <pre data-lang="bash"><code>npm install nuxt-auth-utils</code></pre>
 
       <pre data-lang="javascript"><code>// nuxt.config.ts
@@ -133,79 +187,40 @@ export default defineNuxtConfig({
   modules: ['nuxt-auth-utils'],
 });</code></pre>
 
-      <p>In the route handler:</p>
+      <h2 id="frontend">Frontend integration</h2>
+      <p>
+        Use the first-party Nuxt wrapper:
+      </p>
 
-      <pre data-lang="javascript"><code>import { getSession } from 'nuxt-auth-utils';
+      <pre data-lang="vue"><code>&lt;!-- pages/login.vue --&gt;
+&lt;script setup&gt;
+import { usePasskey } from 'webauthn-passkey/nuxt';
 
-const adapter = new NodeAdapter(wa, { basePath: '/api/webauthn' });
-const originalHandler = adapter.handler();
-
-export default defineEventHandler(async (event) => {
-  // If this is the login/verify endpoint, capture the response
-  if (event.path === '/api/webauthn/login/verify' && event.method === 'POST') {
-    const originalEnd = event.node.res.end.bind(event.node.res);
-    const chunks = [];
-    event.node.res.write = (chunk) => { chunks.push(chunk); return true; };
-    event.node.res.end = async (chunk) => {
-      if (chunk) chunks.push(chunk);
-      const body = JSON.parse(Buffer.concat(chunks).toString());
-      if (body.verified) {
-        const session = await getSession(event);
-        session.username = body.username;
-      }
-      return originalEnd(chunk);
-    };
-  }
-
-  return originalHandler(event.node.req, event.node.res);
-});</code></pre>
-
-      <h2 id="production">Production configuration</h2>
-
-      <pre data-lang="javascript"><code>// server/api/webauthn/[...].js
-import {
-  WebAuthn, NodeAdapter, WebAuthnError,
-} from 'webauthn-passkey';
-import { PrismaStorage } from '~/server/utils/PrismaStorage';
-
-const wa = new WebAuthn({
-  rpName: 'Liora Addo',
-  rpId: 'example.com',
-  origin: ['https://example.com', 'https://app.example.com'],
-  storage: new PrismaStorage(),
-  challengeTimeout: 60000,
+const { register, login, loading } = usePasskey({
+  endpoints: {
+    registerOptions: (u) =&gt; `/api/webauthn/register/options?username=${u}`,
+    registerVerify: () =&gt; '/api/webauthn/register/verify',
+    loginOptions: (u) =&gt; `/api/webauthn/login/options?username=${u}`,
+    loginVerify: () =&gt; '/api/webauthn/login/verify',
+  },
 });
+&lt;/script&gt;
 
-const adapter = new NodeAdapter(wa, { basePath: '/api/webauthn' });
-const handler = adapter.handler();
-
-export default defineEventHandler(async (event) => {
-  // Security headers
-  setResponseHeaders(event, {
-    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'DENY',
-  });
-
-  // Rate limiting (simple in-memory)
-  const ip = getRequestIP(event, { xForwardedFor: true });
-  const key = `rate:${ip}`;
-  const storage = useStorage('rate');
-  const count = (await storage.getItem(key)) || 0;
-  if (count > 20) {
-    throw createError({ statusCode: 429, statusMessage: 'Too many requests' });
-  }
-  await storage.setItem(key, count + 1, { ttl: 60 });
-
-  // Handle WebAuthn
-  return handler(event.node.req, event.node.res);
-});</code></pre>
+&lt;template&gt;
+  &lt;div&gt;
+    &lt;button @click="register('liora', 'Liora Addo')" :disabled="loading"&gt;
+      Create Passkey
+    &lt;/button&gt;
+    &lt;button @click="login('liora')" :disabled="loading"&gt;
+      Sign In
+    &lt;/button&gt;
+  &lt;/div&gt;
+&lt;/template&gt;</code></pre>
 
       <h2 id="next">Next steps</h2>
       <ul>
-        <li><a href="nextjs.html">Next.js</a> — the React equivalent</li>
-        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — deploy to the edge</li>
-        <li><a href="../reference/storage.html">Storage backends</a></li>
+        <li><a href="../frontend/nuxt.html">Nuxt frontend page</a></li>
+        <li><a href="nextjs.html">Next.js</a> — React equivalent</li>
         <li><a href="../guides/deployment.html">Deployment guide</a></li>
       </ul>
 
@@ -218,7 +233,6 @@ export default defineEventHandler(async (event) => {
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

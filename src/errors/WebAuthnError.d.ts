@@ -3,6 +3,7 @@ export class WebAuthnError extends Error {
   name: 'WebAuthnError';
   code: string;
   statusCode: number;
+  retryAfter?: number;
 
   static challengeMismatch(): WebAuthnError;
   static originMismatch(): WebAuthnError;
@@ -13,4 +14,13 @@ export class WebAuthnError extends Error {
   static challengeExpired(): WebAuthnError;
   static counterRegression(): WebAuthnError;
   static malformed(msg?: string): WebAuthnError;
+  static unsupportedAlgorithm(msg?: string): WebAuthnError;
+  static userVerificationRequired(): WebAuthnError;
+  static challengeBindingMismatch(): WebAuthnError;
+  static challengeAlreadyConsumed(): WebAuthnError;
+  static rateLimited(retryAfterMs?: number): WebAuthnError;
+  static attestationFailed(reason?: string): WebAuthnError;
+  static attestationNotSupported(fmt?: string): WebAuthnError;
+  static aaguidNotAllowed(aaguid?: string): WebAuthnError;
+  static malformedRequest(msg?: string): WebAuthnError;
 }

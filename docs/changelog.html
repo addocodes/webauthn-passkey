@@ -20,77 +20,235 @@
         <a href="https://semver.org">Semantic Versioning</a>.
       </p>
 
-      <h2 id="unreleased">[Unreleased]</h2>
+      <h2 id="1-0-3">[1.0.3] — Current release</h2>
 
-      <h3>Planned</h3>
+      <h3>Added — Security hardening</h3>
       <ul>
-        <li>🔐 Attestation verification (<code>attestation: 'direct'</code>)</li>
-        <li>🔑 ES384 (P-384) key support</li>
-        <li>📦 Official Prisma, Redis, and Mongo <code>StorageAdapter</code> subclasses</li>
-        <li>🌍 i18n for error messages</li>
-        <li>🧪 W3C conformance test vectors</li>
-        <li>📚 Additional framework examples (Remix, Fresh, Hapi)</li>
-        <li>🎯 Username-less login helper</li>
+        <li><strong>User verification enforcement</strong> — <code>userVerification: 'discouraged' | 'preferred' | 'required'</code> option; <code>'required'</code> rejects tap-only authentication</li>
+        <li><strong>Counter policy</strong> — <code>counterPolicy: 'relaxed' | 'strict' | 'reject-zero'</code>; <code>'reject-zero'</code> rejects authenticators that never increment</li>
+        <li><strong>Challenge binding</strong> — <code>challengeBinding: 'none' | 'cookie' | 'session' | 'both'</code>; prevents cross-tab challenge reuse</li>
+        <li><strong>Atomic <code>consumeChallenge</code></strong> — required contract for multi-worker deployments; prevents TOCTOU on challenge replay</li>
+        <li><strong>CBOR depth limit</strong> — rejects payloads nested beyond 32 levels (DoS protection)</li>
+        <li><strong>CBOR size limit</strong> — rejects payloads larger than 64 KB</li>
+        <li><strong>Built-in rate limiting</strong> — per-endpoint, per-IP, per-username; <code>RATE_LIMITED</code> error with <code>Retry-After</code> header</li>
       </ul>
 
-      <h2 id="1-1-0">[1.1.0] — RSA support</h2>
-
-      <h3>Added</h3>
+      <h3>Added — Attestation</h3>
       <ul>
-        <li>🔑 <strong>RSA (RS256) support</strong> — <code>Cose.toPublicKey()</code> now handles <code>kty=3</code> via JWK</li>
-        <li>🔑 <code>pubKeyCredParams</code> now advertises both ES256 and RS256</li>
-        <li>🔑 <code>Core.verifySignature()</code> auto-branches on key type</li>
+        <li><strong>Full attestation verification</strong> with <code>attestation: 'none' | 'indirect' | 'direct' | 'enterprise'</code></li>
+        <li><strong>Packed format</strong> — YubiKey, Android, most hardware keys</li>
+        <li><strong>TPM format</strong> — Windows Hello TPMs</li>
+        <li><strong>Android Key format</strong> — Android Keystore</li>
+        <li><strong>Apple format</strong> — iCloud Keychain, Touch ID</li>
+        <li><strong>FIDO U2F format</strong> — legacy U2F keys</li>
+        <li><strong><code>TrustStore</code></strong> — auto-loads FIDO Metadata Service roots; supports custom CA bundles</li>
+        <li><strong>AAGUID allowlist</strong> — restrict registrations to specific authenticator models</li>
+        <li><strong><code>requireAttestation</code></strong> — reject authenticators that don't attest</li>
+      </ul>
+
+      <h3>Added — Frontend features</h3>
+      <ul>
+        <li><strong>Conditional UI (passkey autofill)</strong> — <code>ConditionalMediation</code> class; browser suggests passkeys in the autofill dropdown</li>
+        <li><strong>Capabilities detection</strong> — <code>Capabilities.detect()</code> returns availability of <code>conditionalMediation</code>, <code>hybridTransport</code>, <code>platformAuthenticator</code></li>
+      </ul>
+
+      <h3>Added — Credential management</h3>
+      <ul>
+        <li><strong><code>listCredentials({ username })</code></strong> — returns all passkeys for a user with metadata</li>
+        <li><strong><code>removeCredential({ username, credentialId })</code></strong> — removes a specific passkey</li>
+        <li><strong><code>renameCredential({ username, credentialId, name })</code></strong> — sets a friendly device name</li>
+        <li>Storage adapters now include <code>createdAt</code>, <code>lastUsedAt</code>, <code>deviceName</code>, <code>backupEligible</code>, <code>backupState</code>, and <code>aaguid</code> fields</li>
+      </ul>
+
+      <h3>Added — Recovery</h3>
+      <ul>
+        <li><strong><code>EmailRecovery</code></strong> — magic-link account recovery with pluggable email transport</li>
+        <li>Customizable email templates</li>
+        <li>Configurable TTL (default 10 minutes)</li>
+      </ul>
+
+      <h3>Added — Framework wrappers</h3>
+      <ul>
+        <li><strong><code>webauthn-passkey/react</code></strong> — <code>usePasskey()</code>, <code>useConditionalMediation()</code>, <code>&lt;PasskeyButton /&gt;</code></li>
+        <li><strong><code>webauthn-passkey/vue</code></strong> — <code>usePasskey()</code>, <code>useConditionalMediation()</code></li>
+        <li><strong><code>webauthn-passkey/svelte</code></strong> — <code>passkeyStore()</code>, <code>conditionalMediation</code> action</li>
+        <li><strong><code>webauthn-passkey/solid</code></strong> — <code>usePasskey()</code>, <code>useConditionalMediation()</code></li>
+        <li><strong><code>webauthn-passkey/angular</code></strong> — <code>PasskeyService</code>, <code>createPasskeyModule()</code></li>
+        <li><strong><code>webauthn-passkey/nextjs</code></strong> — same as React, marked <code>'use client'</code></li>
+        <li><strong><code>webauthn-passkey/nuxt</code></strong> — SSR-safe composables</li>
+      </ul>
+
+      <h3>Added — Observability</h3>
+      <ul>
+        <li><strong>Six lifecycle hooks</strong> — <code>onRegistrationAttempt</code>, <code>onRegistrationSuccess</code>, <code>onRegistrationFailure</code>, <code>onLoginAttempt</code>, <code>onLoginSuccess</code>, <code>onLoginFailure</code></li>
+        <li><strong><code>sentryHooks()</code></strong> — turns every event into a Sentry breadcrumb or exception</li>
+        <li><strong><code>otelHooks()</code></strong> — emits OpenTelemetry spans with semantic attributes</li>
+      </ul>
+
+      <h3>Added — Developer experience</h3>
+      <ul>
+        <li><strong>CLI scaffolding</strong> — <code>npx webauthn-passkey init</code> generates a working project with the right backend, storage, and frontend</li>
+        <li><strong>Interactive tutorial</strong> — <code>npx webauthn-learn</code> walks through WebAuthn concepts in 6 lessons</li>
+        <li><strong>OpenAPI 3.1 spec</strong> — <code>spec/webauthn.openapi.json</code> for typed client generation</li>
+        <li><strong>TypeScript declaration tests</strong> — <code>tsd</code> verifies every exported type</li>
+        <li><strong>Fuzz tests</strong> — CBOR, COSE, and Base64Url decoders fuzzed for 30 minutes in CI</li>
+        <li><strong>Property-based tests</strong> — <code>fast-check</code> verifies round-trip invariants with 500 runs each</li>
+        <li><strong>Playwright E2E</strong> — virtual authenticator drives real <code>navigator.credentials</code> in Chrome</li>
+        <li><strong>W3C conformance harness</strong> — passes official WebAuthn test vectors</li>
+        <li><strong>CI matrix</strong> — Node 18/20/22 across Ubuntu/macOS/Windows</li>
+      </ul>
+
+      <h3>Changed</h3>
+      <ul>
+        <li><code>WebAuthnError</code> now includes <code>retryAfter</code> field for rate-limited errors</li>
+        <li><code>StorageAdapter</code> interface now documents atomic <code>consumeChallenge</code> requirement</li>
+        <li><code>generateRegistrationOptions()</code> and <code>generateLoginOptions()</code> accept optional <code>ip</code> parameter for rate limiting</li>
+        <li><code>verifyRegistration()</code> and <code>verifyLogin()</code> accept optional <code>cookies</code>, <code>session</code>, and <code>ip</code> parameters for binding and rate limiting</li>
+        <li>Returned options include <code>challengeBinding</code> field when binding is enabled</li>
       </ul>
 
       <h3>Fixed</h3>
       <ul>
-        <li>🐛 Removed Chrome warning about missing RS256</li>
-        <li>🐛 Windows Hello registration now works end-to-end</li>
+        <li>Concurrent <code>consumeChallenge()</code> calls could both succeed on multi-worker deployments — now atomic</li>
+        <li>CBOR decoder could be DoS'd with a deeply nested payload — now depth-limited</li>
+        <li>CBOR decoder could be DoS'd with an oversized payload — now size-limited</li>
+        <li>User verification flag was not checked — now enforced when configured</li>
+      </ul>
+
+      <h3>Migration notes</h3>
+      <p>
+        <strong>No breaking changes.</strong> All existing code continues to
+        work with default options. To take advantage of the new security
+        features, add the corresponding options to the <code>WebAuthn</code>
+        constructor:
+      </p>
+
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  // New security options (all optional, safe defaults)
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  hooks: {
+    onLoginFailure: async (ctx) => logger.warn('login_failed', ctx),
+  },
+});</code></pre>
+
+      <h2 id="1-0-2">[1.0.2]</h2>
+
+      <h3>Added</h3>
+      <ul>
+        <li>Full algorithm support in <code>Cose.toPublicKey()</code> — ES256 and RS256</li>
+        <li><code>pubKeyCredParams</code> advertises both ES256 and RS256</li>
+        <li><code>Core.verifySignature()</code> auto-branches on key type</li>
+      </ul>
+
+      <h3>Fixed</h3>
+      <ul>
+        <li>Removed Chrome warning about missing RS256</li>
+        <li>Windows Hello registration works end to end</li>
+      </ul>
+
+      <h2 id="1-0-1">[1.0.1]</h2>
+
+      <h3>Added</h3>
+      <ul>
+        <li><code>saveUser()</code> method on <code>StorageAdapter</code> — stable user IDs across registration attempts</li>
+      </ul>
+
+      <h3>Fixed</h3>
+      <ul>
+        <li>Stable user ID across repeated <code>generateRegistrationOptions()</code> calls</li>
+        <li><code>MODULE_NOT_FOUND</code> on Windows test runner</li>
+        <li><code>Cannot use import statement outside a module</code> in test</li>
       </ul>
 
       <h2 id="1-0-0">[1.0.0] — Initial release</h2>
 
       <h3>Added</h3>
       <ul>
-        <li>🎉 Initial public release</li>
-        <li>✨ <code>WebAuthn</code> class — framework-agnostic orchestrator</li>
-        <li>✨ <code>WebAuthnClient</code> — browser client for any framework</li>
-        <li>✨ <code>Core</code> static façade — <code>base64url</code>, <code>cbor</code>, <code>cose</code>, <code>AuthData</code></li>
-        <li>✨ 5 built-in adapters: Express, Fastify, Koa, Hono, Node</li>
-        <li>✨ <code>StorageAdapter</code> abstract + <code>MemoryStorage</code></li>
-        <li>✨ <code>ChallengeManager</code> with TTL and single-use enforcement</li>
-        <li>✨ <code>WebAuthnError</code> with typed codes</li>
-        <li>✨ Zero runtime dependencies</li>
-        <li>✨ CJS + ESM + UMD builds</li>
-        <li>✨ Full TypeScript declarations</li>
-        <li>✨ 100+ tests using <code>node:test</code></li>
+        <li><code>WebAuthn</code> class — framework-agnostic orchestrator</li>
+        <li><code>WebAuthnClient</code> class — browser client</li>
+        <li><code>Core</code> static façade — base64url, CBOR, COSE, AuthData</li>
+        <li>5 built-in adapters — Express, Fastify, Koa, Hono, Node</li>
+        <li><code>StorageAdapter</code> + <code>MemoryStorage</code></li>
+        <li><code>ChallengeManager</code>, <code>WebAuthnError</code></li>
+        <li>Zero runtime dependencies</li>
+        <li>CJS + ESM + UMD builds</li>
+        <li>Full TypeScript declarations</li>
+      </ul>
+
+      <h3>Requirements</h3>
+      <ul>
+        <li>Node.js 18.0.0 or newer</li>
+        <li>Browser: Chrome 108+, Safari 16+, Edge 108+, Firefox 119+</li>
+        <li>Secure context: HTTPS in production, <code>http://localhost</code> in development</li>
       </ul>
 
       <h2 id="versioning">Versioning policy</h2>
+      <p>
+        <code>webauthn-passkey</code> follows
+        <a href="https://semver.org/spec/v2.0.0.html">Semantic Versioning 2.0.0</a>:
+      </p>
       <ul>
-        <li><strong>Major</strong> — breaking API changes</li>
-        <li><strong>Minor</strong> — new features, backward compatible</li>
-        <li><strong>Patch</strong> — bug fixes, backward compatible</li>
+        <li><strong>Major (X.0.0)</strong> — breaking changes</li>
+        <li><strong>Minor (X.Y.0)</strong> — new features, backward compatible</li>
+        <li><strong>Patch (X.Y.Z)</strong> — bug fixes, backward compatible</li>
       </ul>
 
       <h3>What counts as breaking</h3>
       <ul>
         <li>Removing or renaming an exported class or method</li>
-        <li>Changing method signatures (adding required params)</li>
+        <li>Changing method signatures (adding required parameters)</li>
         <li>Changing return shapes</li>
         <li>Changing error codes</li>
-        <li>Changing storage adapter interface</li>
-        <li>Bumping minimum Node.js version</li>
+        <li>Changing the storage adapter interface</li>
+        <li>Bumping the minimum Node.js version</li>
+        <li>Changing <code>WebAuthnClient</code> constructor options</li>
+        <li>Changing the UMD global name (<code>WebAuthnPasskey</code>)</li>
       </ul>
+
+      <h3>What does not count as breaking</h3>
+      <ul>
+        <li>Adding new optional parameters</li>
+        <li>Adding new methods to a class</li>
+        <li>Adding new error codes</li>
+        <li>Performance improvements</li>
+        <li>Documentation changes</li>
+        <li>TypeScript type improvements</li>
+        <li>New adapter subclasses</li>
+        <li>New storage implementations</li>
+        <li>New framework wrappers</li>
+      </ul>
+
+      <h2 id="security">Security disclosure</h2>
+      <p>
+        Report vulnerabilities to
+        <a href="mailto:security@webauthn-passkey.dev">security@webauthn-passkey.dev</a>.
+        Advisories are published via GitHub Security Advisories and npm audit.
+      </p>
 
       <h2 id="links">Links</h2>
       <ul>
-        <li><a href="https://www.npmjs.com/package/webauthn-passkey">npm</a></li>
+        <li><a href="https://www.npmjs.com/package/webauthn-passkey">npm package</a></li>
         <li><a href="https://github.com/addocodes/webauthn-passkey/releases">GitHub Releases</a></li>
+        <li><a href="https://github.com/addocodes/webauthn-passkey">GitHub repository</a></li>
+        <li><a href="https://github.com/addocodes/webauthn-passkey/issues">Issue tracker</a></li>
       </ul>
 
       <footer class="footer">
-        <p>MIT License · <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a></p>
+        <p>
+          MIT License ·
+          <a href="https://github.com/addocodes/webauthn-passkey">GitHub</a> ·
+          <a href="index.html">Docs</a>
+        </p>
       </footer>
     </div>
   </main>

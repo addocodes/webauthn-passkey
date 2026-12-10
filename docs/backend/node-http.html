@@ -23,25 +23,14 @@
         No framework at all. The <code>NodeAdapter</code> gives you a single
         request handler you can plug into <code>http.createServer()</code>,
         AWS Lambda, Vercel, or any serverless platform that gives you raw
-        <code>req</code>/<code>res</code>.
+        <code>req</code>/<code>res</code> — with all the security and
+        attestation features of the base <code>WebAuthn</code> class.
       </p>
-
-      <div class="callout info">
-        <p class="callout-title">🎯 When to use this</p>
-        <p>
-          Use the <code>NodeAdapter</code> when you don't want any framework
-          dependency, or when you're integrating with a serverless platform
-          that expects raw Node request handlers.
-        </p>
-      </div>
 
       <h2 id="install">Installation</h2>
       <pre data-lang="bash"><code>npm install webauthn-passkey</code></pre>
 
-      <p>That's it. No framework needed.</p>
-
       <h2 id="basic">Basic setup</h2>
-
       <pre data-lang="javascript"><code>const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -52,21 +41,18 @@ const {
 } = require('webauthn-passkey');
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'localhost',
   origin: 'http://localhost:3000',
   storage: new MemoryStorage(),
 });
 
-// Create a handler function
 const apiHandler = new NodeAdapter(wa, { basePath: '/api' }).handler();
 
-const server = http.createServer(async (req, res) => {
-  // Try the WebAuthn API first
+const server = http.createServer(async (req, res) =&gt; {
   const handled = await apiHandler(req, res);
   if (handled !== false) return;
 
-  // Otherwise, serve static files
   if (req.url === '/' || req.url === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html' });
     return res.end(fs.readFileSync(path.join(__dirname, 'public/index.html')));
@@ -76,47 +62,68 @@ const server = http.createServer(async (req, res) => {
   res.end('Not found');
 });
 
-server.listen(3000, () => {
-  console.log('→ http://localhost:3000');
+server.listen(3000);</code></pre>
+
+      <h2 id="security">Security options</h2>
+      <pre data-lang="javascript"><code>const wa = new WebAuthn({
+  rpName: 'Liora Addo',
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new PrismaStorage(),
+
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    registerOptions: { windowMs: 60000, max: 10, keyBy: 'ip' },
+    registerVerify: { windowMs: 60000, max: 5, keyBy: 'ip' },
+    loginOptions: { windowMs: 60000, max: 20, keyBy: 'ip+username' },
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  attestation: 'direct',
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; console.info('login_ok', ctx),
+  },
 });</code></pre>
 
-      <p>How it works:</p>
-      <ul>
-        <li>
-          <code>new NodeAdapter(wa, { basePath: '/api' })</code> creates an
-          adapter that listens on <code>/api/*</code>.
-        </li>
-        <li>
-          <code>.handler()</code> returns an async function
-          <code>(req, res) =&gt; Promise&lt;boolean | void&gt;</code>.
-        </li>
-        <li>
-          The handler returns <code>false</code> if the URL doesn't match a
-          WebAuthn route — so you can fall through to your own logic.
-        </li>
-        <li>
-          It returns <code>undefined</code> (or a truthy value) when it
-          handles the request — your code should stop processing.
-        </li>
-      </ul>
+      <h2 id="attestation">Attestation</h2>
+      <pre data-lang="javascript"><code>const { TrustStore } = require('webauthn-passkey');
 
-      <h2 id="custom-path">Custom base path</h2>
+const wa = new WebAuthn({
+  // ...
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  allowedAaguids: ['cb69481e8ff7403993ec0a2729a154a8'],
+});</code></pre>
 
-      <pre data-lang="javascript"><code>const apiHandler = new NodeAdapter(wa, {
-  basePath: '/auth/webauthn',
-}).handler();</code></pre>
+      <h2 id="credential-management">Credential management</h2>
+      <pre data-lang="javascript"><code>const handler = async (req, res) =&gt; {
+  const url = new URL(req.url, 'http://localhost');
+
+  if (req.method === 'GET' && url.pathname === '/api/passkeys') {
+    const list = await wa.listCredentials({ username: session.user });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(list));
+  }
+
+  if (req.method === 'DELETE' && url.pathname.startsWith('/api/passkeys/')) {
+    const credentialId = url.pathname.split('/').pop();
+    const result = await wa.removeCredential({
+      username: session.user,
+      credentialId,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(result));
+  }
+
+  return false;
+};</code></pre>
 
       <h2 id="error-handling">Error handling</h2>
       <p>
-        <code>NodeAdapter</code> sends errors automatically:
-      </p>
-      <ul>
-        <li><code>WebAuthnError</code> → status code from error + JSON body with <code>{ error, code }</code></li>
-        <li>Other errors → 500 with generic message</li>
-      </ul>
-
-      <p>
-        To customize, subclass the adapter:
+        <code>NodeAdapter</code> automatically sends <code>WebAuthnError</code>
+        responses with the correct status code and <code>{ error, code }</code>
+        JSON body. To customize:
       </p>
 
       <pre data-lang="javascript"><code>const { NodeAdapter } = require('webauthn-passkey');
@@ -124,49 +131,39 @@ server.listen(3000, () => {
 class MyNodeAdapter extends NodeAdapter {
   handleError(err, send) {
     if (err.name === 'WebAuthnError') {
-      console.error('Auth failed:', err.code);
+      console.error('[auth]', err.code, err.message);
     }
     super.handleError(err, send);
   }
 }
 
-const apiHandler = new MyNodeAdapter(wa, { basePath: '/api' }).handler();</code></pre>
+const handler = new MyNodeAdapter(wa, { basePath: '/api' }).handler();</code></pre>
 
       <h2 id="sessions">Session management</h2>
-      <p>
-        Raw Node has no built-in session support, but you can wire it up
-        manually or integrate with a library like <code>iron-session</code>:
-      </p>
-
       <pre data-lang="javascript"><code>const { getIronSession } = require('iron-session');
 
 const sessionOptions = {
   password: process.env.SESSION_SECRET,
   cookieName: 'webauthn-session',
-  cookieOptions: {
-    secure: process.env.NODE_ENV === 'production',
-    httpOnly: true,
-    sameSite: 'lax',
-  },
+  cookieOptions: { secure: true, httpOnly: true, sameSite: 'lax' },
 };
 
 const adapter = new NodeAdapter(wa, { basePath: '/api' });
 const originalHandler = adapter.handler();
 
-const handler = async (req, res) => {
+const handler = async (req, res) =&gt; {
   const session = await getIronSession(req, res, sessionOptions);
 
-  if (req.url.startsWith('/api/login/verify') && req.method === 'POST') {
-    // Capture the response body from the adapter
+  if (req.url.startsWith('/api/login/verify') &amp;&amp; req.method === 'POST') {
     const originalEnd = res.end.bind(res);
     const chunks = [];
-    res.write = (chunk) => { chunks.push(chunk); return true; };
-    res.end = (chunk) => {
+    res.write = (chunk) =&gt; { chunks.push(chunk); return true; };
+    res.end = async (chunk) =&gt; {
       if (chunk) chunks.push(chunk);
       const body = JSON.parse(Buffer.concat(chunks).toString());
       if (body.verified) {
         session.username = body.username;
-        session.save();
+        await session.save();
       }
       return originalEnd(chunk);
     };
@@ -176,67 +173,47 @@ const handler = async (req, res) => {
 };</code></pre>
 
       <h2 id="production">Production configuration</h2>
-
       <pre data-lang="javascript"><code>const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { PrismaStorage } = require('./storage/PrismaStorage');
 const {
-  WebAuthn, NodeAdapter,
+  WebAuthn, NodeAdapter, TrustStore,
 } = require('webauthn-passkey');
+const { PrismaStorage } = require('./storage/PrismaStorage');
 
 const wa = new WebAuthn({
-  rpName: 'My App',
+  rpName: 'Liora Addo',
   rpId: 'example.com',
   origin: ['https://example.com', 'https://app.example.com'],
   storage: new PrismaStorage(),
-  challengeTimeout: 60000,
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
 });
 
 const apiHandler = new NodeAdapter(wa, { basePath: '/api' }).handler();
 
-// Rate limiting
-const rateMap = new Map();
-function isRateLimited(ip) {
-  const now = Date.now();
-  const entry = rateMap.get(ip) || { count: 0, reset: now + 60000 };
-  if (now > entry.reset) {
-    entry.count = 0;
-    entry.reset = now + 60000;
-  }
-  entry.count++;
-  rateMap.set(ip, entry);
-  return entry.count > 20;
-}
-
-const server = http.createServer(async (req, res) => {
-  // Rate limit
-  const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
-  if (isRateLimited(ip)) {
-    res.writeHead(429);
-    return res.end('Too many requests');
-  }
-
-  // Security headers
+const server = http.createServer(async (req, res) =&gt; {
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
 
-  // Try WebAuthn
   const handled = await apiHandler(req, res);
   if (handled !== false) return;
 
-  // Static files
   const publicPath = path.join(__dirname, 'dist');
   const requestedPath = req.url === '/' ? '/index.html' : req.url;
   const filePath = path.join(publicPath, requestedPath);
-  if (filePath.startsWith(publicPath) && fs.existsSync(filePath)) {
+
+  if (filePath.startsWith(publicPath) &amp;&amp; fs.existsSync(filePath)) {
     const ext = path.extname(filePath);
     const mime = {
-      '.html': 'text/html',
-      '.js': 'text/javascript',
-      '.css': 'text/css',
-      '.json': 'application/json',
+      '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
     }[ext] || 'application/octet-stream';
     res.writeHead(200, { 'Content-Type': mime });
     return res.end(fs.readFileSync(filePath));
@@ -248,29 +225,12 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(process.env.PORT || 3000);</code></pre>
 
-      <h2 id="frontend">Frontend integration</h2>
-      <p>
-        The static file serving above handles both:
-      </p>
-      <ul>
-        <li><strong>Vanilla</strong>: serve <code>public/</code> and <code>node_modules/webauthn-passkey/dist/</code></li>
-        <li><strong>Bundler</strong>: serve <code>dist/</code></li>
-      </ul>
-
-      <pre data-lang="javascript"><code>// Vanilla
-const publicPath = path.join(__dirname, 'public');
-const vendorPath = path.join(__dirname, 'node_modules/webauthn-passkey/dist');
-
-// Bundler
-const publicPath = path.join(__dirname, 'dist');</code></pre>
-
       <h2 id="next">Next steps</h2>
       <ul>
-        <li><a href="aws-lambda.html">AWS Lambda</a> — deploy as a serverless function</li>
-        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — deploy to the edge</li>
+        <li><a href="aws-lambda.html">AWS Lambda</a> — serverless deployment</li>
+        <li><a href="cloudflare-workers.html">Cloudflare Workers</a> — edge</li>
         <li><a href="../reference/storage.html">Storage backends</a></li>
         <li><a href="../guides/security.html">Security guide</a></li>
-        <li><a href="../guides/deployment.html">Deployment guide</a></li>
       </ul>
 
       <footer class="footer">
@@ -282,7 +242,6 @@ const publicPath = path.join(__dirname, 'dist');</code></pre>
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

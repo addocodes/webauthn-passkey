@@ -33,6 +33,7 @@ try {
     console.log(err.code);        // 'INVALID_SIGNATURE'
     console.log(err.message);     // 'Invalid signature'
     console.log(err.statusCode);  // 400
+    console.log(err.retryAfter);  // seconds (only for RATE_LIMITED)
   }
 }</code></pre>
 
@@ -43,12 +44,22 @@ try {
           <tr>
             <td><code>CHALLENGE_MISMATCH</code></td><td>400</td>
             <td>clientDataJSON challenge doesn't match what the server issued</td>
-            <td>Check that the browser sends the exact challenge from the options; ensure challenges aren't regenerated mid-flow</td>
+            <td>Check that the browser sends the exact challenge; ensure challenges aren't regenerated mid-flow</td>
           </tr>
           <tr>
             <td><code>CHALLENGE_EXPIRED</code></td><td>400</td>
             <td>Challenge record missing, timed out, or already consumed</td>
             <td>Increase <code>challengeTimeout</code>; check clock skew</td>
+          </tr>
+          <tr>
+            <td><code>CHALLENGE_BINDING_MISMATCH</code></td><td>400</td>
+            <td>Cookie/session hash doesn't match the challenge</td>
+            <td>Ensure the same session/cookie is used for options and verify</td>
+          </tr>
+          <tr>
+            <td><code>CHALLENGE_ALREADY_CONSUMED</code></td><td>400</td>
+            <td>Two requests raced to consume the same challenge</td>
+            <td>Expected in multi-tab scenarios; disable button while pending</td>
           </tr>
           <tr>
             <td><code>ORIGIN_MISMATCH</code></td><td>400</td>
@@ -62,7 +73,7 @@ try {
           </tr>
           <tr>
             <td><code>INVALID_SIGNATURE</code></td><td>400</td>
-            <td>Signature verification failed (ES256 / ES384 / RS256 / EdDSA)</td>
+            <td>Signature verification failed</td>
             <td>Check stored SPKI DER; check counter regression isn't interfering</td>
           </tr>
           <tr>
@@ -76,9 +87,39 @@ try {
             <td>Show "register first" message; offer fallback</td>
           </tr>
           <tr>
+            <td><code>USER_VERIFICATION_REQUIRED</code></td><td>400</td>
+            <td>UV required but the authenticator returned UP only</td>
+            <td>Configure <code>userVerification: 'required'</code>; the user must use biometrics, not tap-only</td>
+          </tr>
+          <tr>
             <td><code>COUNTER_REGRESSION</code></td><td>400</td>
             <td>signCount decreased — indicates a cloned authenticator</td>
             <td>Investigate manually; never auto-dismiss</td>
+          </tr>
+          <tr>
+            <td><code>ATTESTATION_FAILED</code></td><td>400</td>
+            <td>Attestation verification failed</td>
+            <td>Check the attestation format; verify the trust store has the right roots</td>
+          </tr>
+          <tr>
+            <td><code>ATTESTATION_NOT_SUPPORTED</code></td><td>400</td>
+            <td>Attestation format not implemented</td>
+            <td>Report to maintainers; use a different attestation mode</td>
+          </tr>
+          <tr>
+            <td><code>AAGUID_NOT_ALLOWED</code></td><td>400</td>
+            <td>Authenticator's AAGUID isn't in the allowlist</td>
+            <td>Add the AAGUID to <code>allowedAaguids</code> or remove the restriction</td>
+          </tr>
+          <tr>
+            <td><code>RATE_LIMITED</code></td><td>429</td>
+            <td>Too many requests from this IP/user</td>
+            <td>Honor the <code>Retry-After</code> header; adjust limits if too strict</td>
+          </tr>
+          <tr>
+            <td><code>UNSUPPORTED_ALGORITHM</code></td><td>400</td>
+            <td>Public key algorithm not supported</td>
+            <td>Log the key type; report to maintainers</td>
           </tr>
           <tr>
             <td><code>MALFORMED</code></td><td>400</td>
@@ -86,24 +127,32 @@ try {
             <td>Usually indicates missing fields in the response</td>
           </tr>
           <tr>
-            <td><code>UNSUPPORTED_ALGORITHM</code></td><td>400</td>
-            <td>Public key algorithm isn't supported</td>
-            <td>Log the key type; report to the maintainers</td>
+            <td><code>MALFORMED_REQUEST</code></td><td>400</td>
+            <td>Request body malformed</td>
+            <td>Check Content-Type and JSON shape</td>
           </tr>
         </tbody>
       </table>
 
       <h2 id="factory">Factory methods</h2>
-      <pre data-lang="javascript"><code>WebAuthnError.challengeMismatch();   // CHALLENGE_MISMATCH, 400
-WebAuthnError.challengeExpired();    // CHALLENGE_EXPIRED, 400
-WebAuthnError.originMismatch();      // ORIGIN_MISMATCH, 400
-WebAuthnError.rpIdMismatch();        // RPID_MISMATCH, 400
-WebAuthnError.invalidSignature();    // INVALID_SIGNATURE, 400
-WebAuthnError.unknownCredential();   // UNKNOWN_CREDENTIAL, 400
-WebAuthnError.userNotFound();        // USER_NOT_FOUND, 404
-WebAuthnError.counterRegression();   // COUNTER_REGRESSION, 400
-WebAuthnError.malformed('custom');   // MALFORMED, 400
-WebAuthnError.unsupportedAlgorithm(); // UNSUPPORTED_ALGORITHM, 400</code></pre>
+      <pre data-lang="javascript"><code>WebAuthnError.challengeMismatch();        // CHALLENGE_MISMATCH, 400
+WebAuthnError.challengeExpired();         // CHALLENGE_EXPIRED, 400
+WebAuthnError.challengeBindingMismatch(); // CHALLENGE_BINDING_MISMATCH, 400
+WebAuthnError.challengeAlreadyConsumed(); // CHALLENGE_ALREADY_CONSUMED, 400
+WebAuthnError.originMismatch();           // ORIGIN_MISMATCH, 400
+WebAuthnError.rpIdMismatch();             // RPID_MISMATCH, 400
+WebAuthnError.invalidSignature();         // INVALID_SIGNATURE, 400
+WebAuthnError.unknownCredential();        // UNKNOWN_CREDENTIAL, 400
+WebAuthnError.userNotFound();             // USER_NOT_FOUND, 404
+WebAuthnError.userVerificationRequired(); // USER_VERIFICATION_REQUIRED, 400
+WebAuthnError.counterRegression();        // COUNTER_REGRESSION, 400
+WebAuthnError.attestationFailed(reason);  // ATTESTATION_FAILED, 400
+WebAuthnError.attestationNotSupported();  // ATTESTATION_NOT_SUPPORTED, 400
+WebAuthnError.aaguidNotAllowed(aaguid);   // AAGUID_NOT_ALLOWED, 400
+WebAuthnError.rateLimited(retryAfterMs);  // RATE_LIMITED, 429
+WebAuthnError.unsupportedAlgorithm(msg);  // UNSUPPORTED_ALGORITHM, 400
+WebAuthnError.malformed(msg);             // MALFORMED, 400
+WebAuthnError.malformedRequest(msg);      // MALFORMED_REQUEST, 400</code></pre>
 
       <h2 id="handling">Error handling patterns</h2>
 
@@ -112,12 +161,28 @@ WebAuthnError.unsupportedAlgorithm(); // UNSUPPORTED_ALGORITHM, 400</code></pre>
 
 app.use((err, req, res, next) => {
   if (err instanceof WebAuthnError) {
+    if (err.retryAfter) res.set('Retry-After', err.retryAfter);
     return res.status(err.statusCode).json({
       error: err.message,
       code: err.code,
     });
   }
-  res.status(500).json({ error: 'Internal error' });
+  next(err);
+});</code></pre>
+
+      <h3>Structured logging</h3>
+      <pre data-lang="javascript"><code>wa = new WebAuthn({
+  // ...
+  hooks: {
+    onLoginFailure: async (ctx) => {
+      logger.warn('login_failure', {
+        code: ctx.error.code,
+        username: ctx.username,
+        origin: ctx.origin,
+        durationMs: ctx.durationMs,
+      });
+    },
+  },
 });</code></pre>
 
       <h3>Frontend DOMException names</h3>
@@ -143,8 +208,8 @@ app.use((err, req, res, next) => {
     show('No passkey registered');
   } else if (e.message.includes('Counter regression')) {
     show('Security warning — contact support');
-  } else if (e.message.includes('Unsupported algorithm')) {
-    show('Your device uses an unsupported algorithm');
+  } else if (e.message.includes('Rate limited')) {
+    show('Too many attempts — wait a minute');
   } else {
     show('Login failed: ' + e.message);
   }

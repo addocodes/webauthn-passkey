@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Qwik — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Qwik. Resumable framework — useVisibleTask$ for client-only calls." />
+  <meta name="description" content="Use webauthn-passkey with Qwik. Resumable framework, conditional UI for passkey autofill." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -21,9 +21,9 @@
       <h1>Qwik</h1>
       <p class="lead">
         Qwik is resumable — the framework lazily loads code as the user
-        interacts. Passkey calls must run on the client, so use
-        <code>useVisibleTask$</code> or event handlers
-        (<code>onClick$</code>).
+        interacts. Passkey calls must run on the client, so use event handlers
+        (<code>onClick$</code>) or <code>useVisibleTask$</code>. Conditional UI
+        is supported via <code>useVisibleTask$</code>.
       </p>
 
       <h2 id="install">Installation</h2>
@@ -33,81 +33,110 @@ npm create qwik@latest</code></pre>
 
       <h2 id="component">Login component</h2>
 
-      <pre data-lang="typescript"><code>// src/components/Login.tsx
-import { component$, useSignal, $ } from '@builder.io/qwik';
-import { WebAuthnClient } from 'webauthn-passkey/frontend';
+      <pre data-lang="jsx"><code>// src/components/Login.tsx
+import { component$, useSignal, useVisibleTask$, $ } from '@builder.io/qwik';
+import {
+  WebAuthnClient,
+  ConditionalMediation,
+  Capabilities,
+} from 'webauthn-passkey/frontend';
 
 export const Login = component$(() =&gt; {
   const username = useSignal('liora');
   const status = useSignal('');
   const loading = useSignal(false);
+  const inputRef = useSignal&lt;HTMLInputElement&gt;();
 
   const client = new WebAuthnClient({
     endpoints: {
-      registerOptions: (u) =&gt;
-        `/api/register/options?username=${encodeURIComponent(u)}`,
+      registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
       registerVerify: () =&gt; '/api/register/verify',
-      loginOptions: (u) =&gt;
-        `/api/login/options?username=${encodeURIComponent(u)}`,
+      loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
       loginVerify: () =&gt; '/api/login/verify',
     },
   });
 
   const handleRegister = $(async () =&gt; {
-    status.value = 'Waiting for biometric prompt…';
+    status.value = 'Waiting…';
     loading.value = true;
     try {
       await client.register(username.value, 'Liora Addo');
-      status.value = `✅ Passkey created for "${username.value}".`;
+      status.value = 'Passkey created';
     } catch (e: any) {
-      status.value =
-        e.name === 'NotAllowedError'
-          ? 'Registration cancelled.'
-          : `❌ ${e.message}`;
+      status.value = e.name === 'NotAllowedError'
+        ? 'Cancelled.'
+        : `Failed: ${e.message}`;
     } finally {
       loading.value = false;
     }
   });
 
   const handleLogin = $(async () =&gt; {
-    status.value = 'Waiting for biometric prompt…';
+    status.value = 'Waiting…';
     loading.value = true;
     try {
       await client.login(username.value);
-      status.value = '✅ Welcome back, Liora Addo!';
+      status.value = 'Welcome back, Liora Addo!';
     } catch (e: any) {
-      status.value =
-        e.name === 'NotAllowedError'
-          ? 'Login cancelled.'
-          : `❌ ${e.message}`;
+      status.value = e.name === 'NotAllowedError'
+        ? 'Cancelled.'
+        : `Failed: ${e.message}`;
     } finally {
       loading.value = false;
     }
   });
 
+  useVisibleTask$(async () =&gt; {
+    const caps = await Capabilities.detect();
+    if (!caps.conditionalMediation || !inputRef.value) return;
+
+    const mediator = new ConditionalMediation(client);
+    await mediator.listen({
+      input: inputRef.value,
+      onCredential: (result) =&gt; {
+        status.value = 'Welcome back, ' + result.username;
+      },
+      onError: (err) =&gt; {
+        if (err.name !== 'AbortError') console.error(err);
+      },
+    });
+  });
+
   return (
     &lt;div class="login-card"&gt;
       &lt;h1&gt;Passkey Auth&lt;/h1&gt;
-
       &lt;input
+        ref={inputRef}
         type="text"
         bind:value={username}
-        placeholder="liora"
         autocomplete="username webauthn"
       /&gt;
-
       &lt;button onClick$={handleRegister} disabled={loading.value}&gt;
         {loading.value ? 'Waiting…' : 'Create Passkey'}
       &lt;/button&gt;
-
       &lt;button onClick$={handleLogin} disabled={loading.value}&gt;
         {loading.value ? 'Waiting…' : 'Sign In'}
       &lt;/button&gt;
-
-      {status.value &amp;&amp; &lt;p class="status"&gt;{status.value}&lt;/p&gt;}
+      {status.value &amp;&amp; &lt;p&gt;{status.value}&lt;/p&gt;}
     &lt;/div&gt;
   );
 });</code></pre>
+
+      <h2 id="notes">Notes</h2>
+      <ul>
+        <li>
+          <code>useVisibleTask$</code> is the right place to attach
+          conditional mediation — it runs on the client after hydration.
+        </li>
+        <li>
+          The <code>input</code> element needs
+          <code>autocomplete="username webauthn"</code> for passkey autofill.
+        </li>
+        <li>
+          All WebAuthn calls must run on the client (Qwik is resumable, so
+          code doesn't load until interaction).
+        </li>
+      </ul>
 
       <h2 id="next">Next steps</h2>
       <ul>
@@ -125,7 +154,6 @@ export const Login = component$(() =&gt; {
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

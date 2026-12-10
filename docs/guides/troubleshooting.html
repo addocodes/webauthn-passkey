@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Troubleshooting — webauthn-passkey</title>
-  <meta name="description" content="Fix common webauthn-passkey errors: SecurityError, ORIGIN_MISMATCH, challenge issues, and more." />
+  <meta name="description" content="Fix common webauthn-passkey errors, including all new error codes from 1.0.3." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -18,7 +18,8 @@
 
       <h1>Troubleshooting</h1>
       <p class="lead">
-        Common errors, their causes, and how to fix them.
+        Common errors, their causes, and how to fix them — including every new
+        error code introduced in 1.0.3.
       </p>
 
       <h2 id="browser">Browser errors</h2>
@@ -29,28 +30,15 @@
         <p><code>SecurityError: The operation is insecure</code></p>
       </div>
       <p><strong>Cause:</strong> Page is not served from a secure context.</p>
-      <p><strong>Fix:</strong></p>
-      <ul>
-        <li>Use HTTPS in production</li>
-        <li>Use <code>http://localhost</code> in development</li>
-        <li>Not <code>http://192.168.x.x</code> or <code>http://0.0.0.0</code></li>
-      </ul>
+      <p><strong>Fix:</strong> Use HTTPS in production, <code>http://localhost</code> in dev. Not <code>http://192.168.x.x</code> or <code>http://0.0.0.0</code>.</p>
 
       <h3>NotAllowedError</h3>
       <div class="callout warning">
         <p class="callout-title">Message</p>
         <p><code>NotAllowedError: The operation either timed out or was not allowed</code></p>
       </div>
-      <p><strong>Cause:</strong> User cancelled the biometric prompt, or the operation wasn't triggered by a user gesture.</p>
-      <p><strong>Fix:</strong> Make sure the call is triggered by a click, not on page load.</p>
-
-      <pre data-lang="javascript"><code>// ❌ Fails — no user gesture
-useEffect(() =&gt; {
-  auth.register('liora');
-}, []);
-
-// ✅ Works — triggered by click
-&lt;button onClick={() =&gt; auth.register('liora')}&gt;Register&lt;/button&gt;</code></pre>
+      <p><strong>Cause:</strong> User cancelled, or the operation wasn't triggered by a user gesture.</p>
+      <p><strong>Fix:</strong> Trigger from a click, not on load.</p>
 
       <h3>InvalidStateError</h3>
       <div class="callout warning">
@@ -58,14 +46,116 @@ useEffect(() =&gt; {
         <p><code>InvalidStateError: The user attempted to register an authenticator that is already registered</code></p>
       </div>
       <p><strong>Cause:</strong> The authenticator already has a passkey for this user.</p>
-      <p><strong>Fix:</strong> Treat it as "already registered — try login instead".</p>
+      <p><strong>Fix:</strong> Treat as "already registered — try login instead".</p>
+
+      <h2 id="new-errors">New error codes (1.0.3)</h2>
+
+      <h3>USER_VERIFICATION_REQUIRED</h3>
+      <div class="callout danger">
+        <p class="callout-title">Message</p>
+        <p><code>WebAuthnError: User verification is required but was not performed</code></p>
+      </div>
+      <p><strong>Cause:</strong> You configured <code>userVerification: 'required'</code> and the authenticator returned UP only (tap, not biometrics).</p>
+      <p><strong>Fix:</strong></p>
+      <ul>
+        <li>This is <em>expected behavior</em> — the user needs to use biometrics, not tap</li>
+        <li>If taps should be allowed, change to <code>userVerification: 'preferred'</code></li>
+        <li>Show a clear message: "Please use your fingerprint or face to continue"</li>
+      </ul>
+
+      <h3>CHALLENGE_BINDING_MISMATCH</h3>
+      <div class="callout danger">
+        <p class="callout-title">Message</p>
+        <p><code>WebAuthnError: Challenge binding (session/cookie) mismatch</code></p>
+      </div>
+      <p><strong>Cause:</strong> You configured <code>challengeBinding: 'cookie'</code> or <code>'session'</code> and the cookie/session on verify doesn't match the one from options.</p>
+      <p><strong>Common causes:</strong></p>
+      <ul>
+        <li>Cookie not sent with the verify request (check <code>credentials: 'include'</code> in fetch)</li>
+        <li>Cookie expired (default 60s — matches challengeTimeout)</li>
+        <li>Multiple tabs overwrote the cookie</li>
+        <li>Reverse proxy stripping cookies</li>
+      </ul>
+      <p><strong>Fix:</strong></p>
+      <ul>
+        <li>Ensure <code>credentials: 'include'</code> in your fetch wrapper</li>
+        <li>Check that Set-Cookie headers are reaching the browser (DevTools → Network → Cookies)</li>
+        <li>If you can't set cookies (cross-origin from a different subdomain), use <code>challengeBinding: 'session'</code> instead</li>
+      </ul>
+
+      <h3>RATE_LIMITED</h3>
+      <div class="callout danger">
+        <p class="callout-title">Message</p>
+        <p><code>WebAuthnError: Too many requests</code> (HTTP 429)</p>
+      </div>
+      <p><strong>Cause:</strong> Rate limit exceeded for the configured endpoint.</p>
+      <p><strong>Fix:</strong></p>
+      <ul>
+        <li>Honor the <code>Retry-After</code> header (returned in the response)</li>
+        <li>Adjust limits if they're too strict:
+          <pre data-lang="javascript"><code>rateLimits: {
+  loginVerify: { windowMs: 60000, max: 10, keyBy: 'ip+username' },
+}</code></pre>
+        </li>
+        <li>On serverless, use a persistent rate limit store: <code>rateLimitStore: new RedisRateLimitStore(redis)</code></li>
+      </ul>
+
+      <h3>ATTESTATION_FAILED</h3>
+      <div class="callout danger">
+        <p class="callout-title">Message</p>
+        <p><code>WebAuthnError: Attestation verification failed</code></p>
+      </div>
+      <p><strong>Cause:</strong> The attestation statement couldn't be verified.</p>
+      <p><strong>Common causes:</strong></p>
+      <ul>
+        <li>Attestation format is not implemented (check <code>fmt</code> in the error message)</li>
+        <li>Trust store doesn't have the right roots for this AAGUID</li>
+        <li>The authenticator returned <code>fmt: 'none'</code> but <code>requireAttestation: true</code></li>
+        <li>Signature mismatch on the attestation statement</li>
+      </ul>
+      <p><strong>Fix:</strong></p>
+      <ul>
+        <li>Log <code>err.message</code> for the specific failure</li>
+        <li>Ensure <code>trustStore</code> is set: <code>new TrustStore({ mode: 'auto' })</code></li>
+        <li>If a specific authenticator isn't supported, add it to <code>allowedAaguids</code> or report it to maintainers</li>
+      </ul>
+
+      <h3>AAGUID_NOT_ALLOWED</h3>
+      <div class="callout danger">
+        <p class="callout-title">Message</p>
+        <p><code>WebAuthnError: Authenticator (AAGUID xxxx) is not allowed</code></p>
+      </div>
+      <p><strong>Cause:</strong> The authenticator's AAGUID is not in the <code>allowedAaguids</code> list.</p>
+      <p><strong>Fix:</strong></p>
+      <ul>
+        <li>Add the AAGUID to the allowlist:
+          <pre data-lang="javascript"><code>allowedAaguids: [
+  'cb69481e8ff7403993ec0a2729a154a8',   // YubiKey 5
+  'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',   // Add the new one here
+],</code></pre>
+        </li>
+        <li>Find the AAGUID by decoding the failed registration response — the AAGUID appears in the log</li>
+      </ul>
+
+      <h3>CHALLENGE_ALREADY_CONSUMED</h3>
+      <div class="callout warning">
+        <p class="callout-title">Message</p>
+        <p><code>WebAuthnError: Challenge was already consumed</code></p>
+      </div>
+      <p><strong>Cause:</strong> Two concurrent verify requests raced to consume the same challenge. The atomic <code>consumeChallenge</code> correctly rejected the second.</p>
+      <p><strong>Fix:</strong></p>
+      <ul>
+        <li>Expected behavior for multi-tab flows</li>
+        <li>Disable the submit button while a request is pending</li>
+        <li>If it happens frequently, check for double-submits</li>
+      </ul>
 
       <h2 id="server">Server errors</h2>
 
       <h3>ORIGIN_MISMATCH</h3>
       <div class="callout danger">
         <p class="callout-title">Message</p>
-        <p><code>WebAuthnError: Origin mismatch</code> (code: <code>ORIGIN_MISMATCH</code>)</p>
+        <p><code>WebAuthnError: Origin mismatch</code></p>
       </div>
       <p><strong>Cause:</strong> The browser reported an origin your server doesn't allow.</p>
       <p><strong>Common culprits:</strong></p>
@@ -78,22 +168,15 @@ useEffect(() =&gt; {
         </tbody>
       </table>
 
-      <h3>Challenge mismatch</h3>
+      <h3>CHALLENGE_MISMATCH / CHALLENGE_EXPIRED</h3>
       <p><strong>Common causes:</strong></p>
-      <ol>
+      <ul>
         <li>Multiple tabs overwrote each other's challenge</li>
         <li>Server restarted (MemoryStorage loses challenges)</li>
-        <li>challengeKey mismatch (client echoed wrong key)</li>
-      </ol>
-
-      <h3>Challenge expired</h3>
-      <p><strong>Causes:</strong></p>
-      <ul>
-        <li>User took longer than <code>challengeTimeout</code></li>
         <li>Challenge already consumed (double-submit)</li>
         <li>Storage TTL expired</li>
       </ul>
-      <p><strong>Fix:</strong> Increase <code>challengeTimeout</code> to 120s.</p>
+      <p><strong>Fix:</strong> Increase <code>challengeTimeout</code> to 120s; use persistent storage; disable submit button while pending.</p>
 
       <h3>RP ID hash mismatch</h3>
       <p>
@@ -101,7 +184,7 @@ useEffect(() =&gt; {
         Ensure it's a suffix of the origin.
       </p>
 
-      <h3>Counter regression</h3>
+      <h3>COUNTER_REGRESSION</h3>
       <div class="callout danger">
         <p class="callout-title">Security feature</p>
         <p>
@@ -116,18 +199,20 @@ useEffect(() =&gt; {
         <li>Authenticator firmware reset</li>
       </ul>
 
-      <h3>User not found</h3>
-      <p>User has no registered credentials. Prompt them to register first.</p>
+      <h3>INVALID_SIGNATURE</h3>
+      <p><strong>Causes:</strong></p>
+      <ul>
+        <li>Stored public key is corrupt (wrong DER encoding)</li>
+        <li>Wrong credential was matched (credential ID collision — extremely rare)</li>
+        <li>Data corruption in storage</li>
+      </ul>
+      <p><strong>Fix:</strong> If reproducible, ask the user to re-register. Always log this event.</p>
 
       <h2 id="test-errors">Test errors</h2>
 
       <h3>MODULE_NOT_FOUND on <code>npm test</code></h3>
       <p><strong>Fix:</strong> Use a quoted glob in <code>package.json</code>:</p>
-      <pre data-lang="javascript"><code>{
-  "scripts": {
-    "test": "node --test \"test/unit/**/*.test.js\""
-  }
-}</code></pre>
+      <pre data-lang="javascript"><code>{ "scripts": { "test": "node --test \"test/unit/**/*.test.js\"" } }</code></pre>
 
       <h3>Cannot use import statement outside a module</h3>
       <p><strong>Fix:</strong> Create <code>src/frontend/package.json</code> with <code>{"type": "module"}</code>.</p>
@@ -135,7 +220,7 @@ useEffect(() =&gt; {
       <h3>navigator.credentials is undefined in tests</h3>
       <p><strong>Fix:</strong> Use <code>Object.defineProperty</code>:</p>
       <pre data-lang="javascript"><code>Object.defineProperty(globalThis, 'navigator', {
-  value: { credentials: { create: async () =&gt; ({ /* ... */ }) } },
+  value: { credentials: { create: async () =&gt; ({}) } },
   writable: true,
   configurable: true,
 });</code></pre>
@@ -153,6 +238,7 @@ useEffect(() =&gt; {
         <li>Add <code>credentials: 'include'</code> to fetch</li>
         <li>Set <code>Access-Control-Allow-Origin</code> to exact frontend origin</li>
         <li>Set <code>Access-Control-Allow-Credentials: true</code></li>
+        <li>If using <code>challengeBinding: 'cookie'</code>, cookies need <code>SameSite=None; Secure</code> for cross-site requests</li>
       </ul>
 
       <h2 id="getting-help">Getting help</h2>

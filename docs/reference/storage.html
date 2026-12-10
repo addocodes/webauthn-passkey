@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Storage — webauthn-passkey</title>
-  <meta name="description" content="Implement StorageAdapter for Postgres, Redis, MongoDB, Cloudflare D1, SQLite, or any database." />
+  <meta name="description" content="Implement StorageAdapter for Postgres, Redis, MongoDB, Cloudflare D1, SQLite, or any database. Includes atomic consumeChallenge contract." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -18,21 +18,41 @@
 
       <h1>Storage</h1>
       <p class="lead">
-        Implement six async methods to plug in any database. <code>MemoryStorage</code>
-        is included for development; production apps use Prisma, Redis, Mongo,
-        D1, or a custom adapter.
+        Implement six async methods (plus three optional ones) to plug in any
+        database. <code>MemoryStorage</code> is included for development;
+        production apps use Prisma, Redis, Mongo, D1, or a custom adapter.
       </p>
 
       <h2 id="interface">The StorageAdapter interface</h2>
 
       <pre data-lang="javascript"><code>class StorageAdapter {
-  async getUserByUsername(username) { /* → user | null */ }
-  async saveUser({ id, username }) { /* → user */ }
-  async saveCredential({ username, credentialId, publicKey, counter }) {}
-  async updateCredentialCounter(username, credentialId, counter) {}
-  async saveChallenge(key, data) {}
-  async consumeChallenge(key) { /* → data | null */ }
+  // Required
+  async getUserByUsername(username)          { /* → user | null */ }
+  async saveUser({ id, username })           { /* → user */ }
+  async saveCredential(payload)              { /* persist */ }
+  async updateCredentialCounter(u, id, n)    { /* update */ }
+  async saveChallenge(key, data)             { /* persist */ }
+
+  /** MUST BE ATOMIC — see contract below */
+  async consumeChallenge(key)                { /* → data | null */ }
+
+  // Optional (required for credential management UI)
+  async listCredentials(username)            { /* → summary[] | null */ }
+  async removeCredential(username, credId)   { /* → boolean */ }
+  async renameCredential(username, credId, name) { /* → boolean */ }
 }</code></pre>
+
+      <div class="callout warning">
+        <p class="callout-title">consumeChallenge MUST be atomic</p>
+        <p>
+          If two concurrent calls happen for the same <code>key</code>,
+          <strong>exactly one</strong> must return the record and the other
+          <strong>must return <code>null</code></strong>. The record must be
+          deleted regardless of expiry. This is required for multi-process
+          deployments (multiple Node workers sharing a database) to prevent
+          TOCTOU on challenge replay.
+        </p>
+      </div>
 
       <h2 id="data-shapes">Data shapes</h2>
 
@@ -44,7 +64,13 @@
     {
       id: Buffer,                // credential ID
       publicKey: Buffer,         // SPKI DER public key
-      counter: 0                 // sign counter
+      counter: number,
+      createdAt: Date,
+      lastUsedAt: Date | null,
+      deviceName: string | null,
+      backupEligible: boolean,
+      backupState: boolean,
+      aaguid: string | null,
     }
   ]
 }</code></pre>
@@ -54,7 +80,18 @@
   challenge: 'base64url...',     // 43-char challenge
   username: 'liora',
   type: 'register' | 'login',
-  expiresAt: 1234567890          // Date.now() + timeout
+  expiresAt: 1234567890
+}</code></pre>
+
+      <h3>CredentialSummary (returned by listCredentials)</h3>
+      <pre data-lang="javascript"><code>{
+  id: 'base64url...',
+  createdAt: Date | null,
+  lastUsedAt: Date | null,
+  deviceName: string | null,
+  backupEligible: boolean,
+  backupState: boolean,
+  aaguid: string | null,
 }</code></pre>
 
       <h2 id="memory">In-Memory (default)</h2>
@@ -75,15 +112,22 @@ const storage = new MemoryStorage();</code></pre>
       <pre data-lang="javascript"><code>model User {
   id          Bytes        @id
   username    String       @unique
+  createdAt   DateTime     @default(now())
   credentials Credential[]
 }
 
 model Credential {
-  id         Bytes  @id
-  userId     Bytes
-  publicKey  Bytes
-  counter    Int    @default(0)
-  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             Bytes     @id
+  userId         Bytes
+  publicKey      Bytes
+  counter        Int       @default(0)
+  createdAt      DateTime  @default(now())
+  lastUsedAt     DateTime?
+  deviceName     String?
+  aaguid         String?
+  backupEligible Boolean   @default(false)
+  backupState    Boolean   @default(false)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Challenge {
@@ -95,9 +139,8 @@ model Challenge {
 }</code></pre>
 
       <h3>PrismaStorage.js</h3>
-      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
+      <pre data-lang="javascript"><code>const { StorageAdapter, Core } = require('webauthn-passkey');
 const { PrismaClient } = require('@prisma/client');
-const crypto = require('crypto');
 
 class PrismaStorage extends StorageAdapter {
   constructor() {
@@ -116,17 +159,29 @@ class PrismaStorage extends StorageAdapter {
     return this.prisma.user.create({ data: { id, username } });
   }
 
-  async saveCredential({ username, credentialId, publicKey, counter }) {
+  async saveCredential({
+    username, credentialId, publicKey, counter,
+    createdAt, aaguid, backupEligible, backupState,
+  }) {
     const user = await this.prisma.user.findUnique({ where: { username } });
     await this.prisma.credential.create({
-      data: { id: credentialId, userId: user.id, publicKey, counter },
+      data: {
+        id: credentialId,
+        userId: user.id,
+        publicKey,
+        counter,
+        createdAt: createdAt || new Date(),
+        aaguid,
+        backupEligible: !!backupEligible,
+        backupState: !!backupState,
+      },
     });
   }
 
   async updateCredentialCounter(username, credentialId, counter) {
     await this.prisma.credential.update({
       where: { id: credentialId },
-      data: { counter },
+      data: { counter, lastUsedAt: new Date() },
     });
   }
 
@@ -139,18 +194,63 @@ class PrismaStorage extends StorageAdapter {
   }
 
   async consumeChallenge(key) {
-    const ch = await this.prisma.challenge.findUnique({ where: { key } });
-    if (!ch) return null;
-    await this.prisma.challenge.delete({ where: { key } });
-    if (Number(ch.expiresAt) &lt; Date.now()) return null;
-    return { ...ch, expiresAt: Number(ch.expiresAt) };
+    // ATOMIC — delete-and-return in a single transaction
+    try {
+      const record = await this.prisma.$transaction(async (tx) => {
+        const ch = await tx.challenge.findUnique({ where: { key } });
+        if (!ch) return null;
+        await tx.challenge.delete({ where: { key } });
+        return ch;
+      });
+      if (!record || Number(record.expiresAt) < Date.now()) return null;
+      return { ...record, expiresAt: Number(record.expiresAt) };
+    } catch {
+      return null;
+    }
+  }
+
+  async listCredentials(username) {
+    const user = await this.prisma.user.findUnique({
+      where: { username },
+      include: { credentials: true },
+    });
+    if (!user) return [];
+    return user.credentials.map((c) => ({
+      id: Core.base64url.encode(c.id),
+      createdAt: c.createdAt,
+      lastUsedAt: c.lastUsedAt,
+      deviceName: c.deviceName,
+      backupEligible: c.backupEligible,
+      backupState: c.backupState,
+      aaguid: c.aaguid,
+    }));
+  }
+
+  async removeCredential(username, credentialId) {
+    try {
+      await this.prisma.credential.delete({ where: { id: credentialId } });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async renameCredential(username, credentialId, name) {
+    try {
+      await this.prisma.credential.update({
+        where: { id: credentialId },
+        data: { deviceName: name },
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
 }</code></pre>
 
       <h2 id="redis">Redis</h2>
 
-      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
-const crypto = require('crypto');
+      <pre data-lang="javascript"><code>const { StorageAdapter, Core } = require('webauthn-passkey');
 
 class RedisStorage extends StorageAdapter {
   constructor(redis) {
@@ -165,10 +265,13 @@ class RedisStorage extends StorageAdapter {
     return {
       id: Buffer.from(u.id, 'hex'),
       username: u.username,
-      credentials: u.credentials.map((c) =&gt; ({
+      credentials: u.credentials.map((c) => ({
         id: Buffer.from(c.id, 'hex'),
         publicKey: Buffer.from(c.publicKey, 'hex'),
         counter: c.counter,
+        createdAt: c.createdAt ? new Date(c.createdAt) : null,
+        deviceName: c.deviceName,
+        aaguid: c.aaguid,
       })),
     };
   }
@@ -179,16 +282,25 @@ class RedisStorage extends StorageAdapter {
     return { id, username, credentials: [] };
   }
 
-  async saveCredential({ username, credentialId, publicKey, counter }) {
+  async saveCredential({ username, credentialId, publicKey, counter, createdAt, aaguid }) {
     const user = await this.getUserByUsername(username);
-    user.credentials.push({ id: credentialId, publicKey, counter });
+    user.credentials.push({
+      id: credentialId,
+      publicKey,
+      counter,
+      createdAt: createdAt || new Date(),
+      aaguid,
+    });
     await this.redis.set(`user:${username}`, JSON.stringify({
       id: user.id.toString('hex'),
       username: user.username,
-      credentials: user.credentials.map((c) =&gt; ({
+      credentials: user.credentials.map((c) => ({
         id: c.id.toString('hex'),
         publicKey: c.publicKey.toString('hex'),
         counter: c.counter,
+        createdAt: c.createdAt,
+        deviceName: c.deviceName,
+        aaguid: c.aaguid,
       })),
     }));
   }
@@ -196,16 +308,21 @@ class RedisStorage extends StorageAdapter {
   async updateCredentialCounter(username, credentialId, counter) {
     const user = await this.getUserByUsername(username);
     if (!user) return;
-    const cred = user.credentials.find((c) =&gt; c.id.equals(credentialId));
-    if (!cred) return;
-    cred.counter = counter;
+    const cred = user.credentials.find((c) => c.id.equals(credentialId));
+    if (cred) {
+      cred.counter = counter;
+      cred.lastUsedAt = new Date();
+    }
     await this.redis.set(`user:${username}`, JSON.stringify({
       id: user.id.toString('hex'),
       username: user.username,
-      credentials: user.credentials.map((c) =&gt; ({
+      credentials: user.credentials.map((c) => ({
         id: c.id.toString('hex'),
         publicKey: c.publicKey.toString('hex'),
         counter: c.counter,
+        createdAt: c.createdAt,
+        deviceName: c.deviceName,
+        aaguid: c.aaguid,
       })),
     }));
   }
@@ -218,79 +335,26 @@ class RedisStorage extends StorageAdapter {
   }
 
   async consumeChallenge(key) {
-    const raw = await this.redis.get(`challenge:${key}`);
+    // ATOMIC — GETDEL is atomic in Redis 6.2+
+    const raw = await this.redis.getDel(`challenge:${key}`);
     if (!raw) return null;
-    await this.redis.del(`challenge:${key}`);
     const data = JSON.parse(raw);
-    if (data.expiresAt &lt; Date.now()) return null;
+    if (data.expiresAt < Date.now()) return null;
     return data;
-  }
-}</code></pre>
-
-      <h2 id="mongo">MongoDB</h2>
-
-      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
-const crypto = require('crypto');
-
-class MongoStorage extends StorageAdapter {
-  constructor(db) {
-    super();
-    this.users = db.collection('users');
-    this.challenges = db.collection('challenges');
-    this.challenges.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-  }
-
-  async getUserByUsername(username) {
-    return this.users.findOne({ username });
-  }
-
-  async saveUser({ id, username }) {
-    await this.users.updateOne(
-      { username },
-      { $setOnInsert: { id, username, credentials: [] } },
-      { upsert: true }
-    );
-    return { id, username, credentials: [] };
-  }
-
-  async saveCredential({ username, credentialId, publicKey, counter }) {
-    await this.users.updateOne(
-      { username },
-      { $push: { credentials: { id: credentialId, publicKey, counter } } }
-    );
-  }
-
-  async updateCredentialCounter(username, credentialId, counter) {
-    await this.users.updateOne(
-      { username, 'credentials.id': credentialId },
-      { $set: { 'credentials.$.counter': counter } }
-    );
-  }
-
-  async saveChallenge(key, data) {
-    await this.challenges.insertOne({
-      _id: key,
-      ...data,
-      expiresAt: new Date(data.expiresAt),
-    });
-  }
-
-  async consumeChallenge(key) {
-    const doc = await this.challenges.findOneAndDelete({ _id: key });
-    if (!doc || doc.expiresAt.getTime() &lt; Date.now()) return null;
-    return { ...doc, expiresAt: doc.expiresAt.getTime() };
   }
 }</code></pre>
 
       <h2 id="sqlite">SQLite</h2>
 
-      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
+      <pre data-lang="javascript"><code>const { StorageAdapter, Core } = require('webauthn-passkey');
 const Database = require('better-sqlite3');
 
 class SQLiteStorage extends StorageAdapter {
   constructor(dbPath = 'passkey.db') {
     super();
     this.db = new Database(dbPath);
+    this.db.pragma('journal_mode = WAL');
+    this.db.pragma('foreign_keys = ON');
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS users (
         id BLOB PRIMARY KEY,
@@ -301,6 +365,12 @@ class SQLiteStorage extends StorageAdapter {
         user_id BLOB NOT NULL,
         public_key BLOB NOT NULL,
         counter INTEGER DEFAULT 0,
+        created_at INTEGER DEFAULT (unixepoch()),
+        last_used_at INTEGER,
+        device_name TEXT,
+        aaguid TEXT,
+        backup_eligible INTEGER DEFAULT 0,
+        backup_state INTEGER DEFAULT 0,
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
       );
       CREATE TABLE IF NOT EXISTS challenges (
@@ -310,24 +380,25 @@ class SQLiteStorage extends StorageAdapter {
         type TEXT NOT NULL,
         expires_at INTEGER NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS idx_challenges_expires ON challenges(expires_at);
+      CREATE INDEX IF NOT EXISTS idx_credentials_user ON credentials(user_id);
     `);
   }
 
   async getUserByUsername(username) {
-    const user = this.db
-      .prepare('SELECT * FROM users WHERE username = ?')
-      .get(username);
+    const user = this.db.prepare('SELECT * FROM users WHERE username = ?').get(username);
     if (!user) return null;
-    const creds = this.db
-      .prepare('SELECT * FROM credentials WHERE user_id = ?')
-      .all(user.id);
+    const creds = this.db.prepare('SELECT * FROM credentials WHERE user_id = ?').all(user.id);
     return {
       id: user.id,
       username: user.username,
-      credentials: creds.map((c) =&gt; ({
+      credentials: creds.map((c) => ({
         id: c.id,
         publicKey: c.public_key,
         counter: c.counter,
+        createdAt: c.created_at ? new Date(c.created_at * 1000) : null,
+        deviceName: c.device_name,
+        aaguid: c.aaguid,
       })),
     };
   }
@@ -337,30 +408,41 @@ class SQLiteStorage extends StorageAdapter {
     return { id, username, credentials: [] };
   }
 
-  async saveCredential({ username, credentialId, publicKey, counter }) {
-    const user = this.db
-      .prepare('SELECT id FROM users WHERE username = ?')
-      .get(username);
-    this.db.prepare(
-      'INSERT INTO credentials (id, user_id, public_key, counter) VALUES (?, ?, ?, ?)'
-    ).run(credentialId, user.id, publicKey, counter);
+  async saveCredential({ username, credentialId, publicKey, counter, createdAt, aaguid, backupEligible, backupState }) {
+    const user = this.db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+    this.db.prepare(`
+      INSERT INTO credentials (id, user_id, public_key, counter, created_at, aaguid, backup_eligible, backup_state)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      credentialId, user.id, publicKey, counter,
+      Math.floor((createdAt || new Date()).getTime() / 1000),
+      aaguid, backupEligible ? 1 : 0, backupState ? 1 : 0
+    );
   }
 
   async updateCredentialCounter(username, credentialId, counter) {
-    this.db.prepare('UPDATE credentials SET counter = ? WHERE id = ?').run(counter, credentialId);
+    this.db.prepare('UPDATE credentials SET counter = ?, last_used_at = ? WHERE id = ?')
+      .run(counter, Math.floor(Date.now() / 1000), credentialId);
   }
 
   async saveChallenge(key, data) {
-    this.db.prepare(
-      'INSERT OR REPLACE INTO challenges (key, challenge, username, type, expires_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(key, data.challenge, data.username, data.type, data.expiresAt);
+    this.db.prepare(`
+      INSERT OR REPLACE INTO challenges (key, challenge, username, type, expires_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(key, data.challenge, data.username, data.type, data.expiresAt);
   }
 
   async consumeChallenge(key) {
-    const row = this.db.prepare('SELECT * FROM challenges WHERE key = ?').get(key);
+    // ATOMIC — wrap in transaction
+    const tx = this.db.transaction(() => {
+      const row = this.db.prepare('SELECT * FROM challenges WHERE key = ?').get(key);
+      if (!row) return null;
+      this.db.prepare('DELETE FROM challenges WHERE key = ?').run(key);
+      if (row.expires_at < Date.now()) return null;
+      return row;
+    });
+    const row = tx();
     if (!row) return null;
-    this.db.prepare('DELETE FROM challenges WHERE key = ?').run(key);
-    if (row.expires_at &lt; Date.now()) return null;
     return {
       challenge: row.challenge,
       username: row.username,
@@ -372,7 +454,7 @@ class SQLiteStorage extends StorageAdapter {
 
       <h2 id="d1">Cloudflare D1</h2>
 
-      <pre data-lang="javascript"><code>const { StorageAdapter } = require('webauthn-passkey');
+      <pre data-lang="javascript"><code>const { StorageAdapter, Core } = require('webauthn-passkey');
 
 class D1Storage extends StorageAdapter {
   constructor(db) {
@@ -393,22 +475,40 @@ class D1Storage extends StorageAdapter {
     return {
       id: new Uint8Array(user.id),
       username: user.username,
-      credentials: creds.results.map((c) =&gt; ({
+      credentials: creds.results.map((c) => ({
         id: new Uint8Array(c.id),
         publicKey: new Uint8Array(c.public_key),
         counter: c.counter,
+        createdAt: c.created_at ? new Date(c.created_at * 1000) : null,
+        aaguid: c.aaguid,
       })),
     };
   }
 
-  // ... see the Cloudflare Workers page for the full implementation</code></pre>
+  async consumeChallenge(key) {
+    // ATOMIC — DELETE ... RETURNING is atomic in D1
+    const row = await this.db
+      .prepare('DELETE FROM challenges WHERE key = ? RETURNING *')
+      .bind(key)
+      .first();
+    if (!row || row.expires_at < Date.now()) return null;
+    return {
+      challenge: row.challenge,
+      username: row.username,
+      type: row.type,
+      expiresAt: row.expires_at,
+    };
+  }
+
+  // ... other methods — see the Cloudflare Workers page
+}</code></pre>
 
       <h2 id="tips">Storage tips</h2>
       <ul>
         <li><strong>Challenges:</strong> use TTL (Redis <code>PX</code>, Mongo TTL index, Postgres cleanup job)</li>
+        <li><strong>Atomic consume:</strong> <code>DELETE ... RETURNING</code> (Postgres, D1, SQLite with RETURNING), <code>GETDEL</code> (Redis), <code>findOneAndDelete</code> (Mongo), transaction wrapper (Prisma)</li>
         <li><strong>Bytes:</strong> store credential IDs and public keys as <code>BYTEA</code> / <code>Buffer</code> — never base64url text</li>
-        <li><strong>Index:</strong> <code>credentials.id</code> should be indexed (lookup by credential ID)</li>
-        <li><strong>Cleanup:</strong> delete expired challenges periodically or rely on TTL</li>
+        <li><strong>Indexes:</strong> <code>credentials.id</code> and <code>credentials.user_id</code> should be indexed</li>
         <li><strong>Backups:</strong> losing public keys is fine (users can re-register) but keep backups anyway</li>
       </ul>
 

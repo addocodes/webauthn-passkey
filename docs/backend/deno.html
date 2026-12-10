@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Deno — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Deno. Native TypeScript, secure by default, npm: imports." />
+  <meta name="description" content="Use webauthn-passkey with Deno. Native TypeScript, secure by default, npm: imports, full security options." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -21,28 +21,15 @@
       <h1>Deno</h1>
       <p class="lead">
         Deno runs <code>webauthn-passkey</code> natively via the
-        <code>npm:</code> import specifier. No build step, no
-        <code>node_modules</code>, no configuration. Deno's native TypeScript
-        support means you get full autocomplete out of the box.
+        <code>npm:</code> import specifier. Native TypeScript support means
+        you get full autocomplete out of the box, plus all the security,
+        attestation, and credential management features.
       </p>
 
-      <div class="callout info">
-        <p class="callout-title">🦕 Deno 1.28+ required</p>
-        <p>
-          The <code>npm:</code> specifier was added in Deno 1.28. Use Deno 2.0
-          or later for the best experience.
-        </p>
-      </div>
-
       <h2 id="basic">Basic setup with Hono</h2>
-
       <pre data-lang="javascript"><code>// server.ts
 import { Hono } from 'npm:hono';
-import {
-  WebAuthn,
-  MemoryStorage,
-  HonoAdapter,
-} from 'npm:webauthn-passkey';
+import { WebAuthn, MemoryStorage, HonoAdapter } from 'npm:webauthn-passkey';
 
 const app = new Hono();
 
@@ -54,54 +41,40 @@ const wa = new WebAuthn({
 });
 
 new HonoAdapter(wa).mount(app, '/api');
-
 Deno.serve({ port: 8000 }, app.fetch);</code></pre>
 
       <p>Run it:</p>
       <pre data-lang="bash"><code>deno run --allow-net server.ts</code></pre>
 
-      <h2 id="native-deno">Native Deno (no Hono)</h2>
-      <p>
-        You can also use the <code>NodeAdapter</code> with Deno's Node
-        compatibility layer:
-      </p>
+      <h2 id="security">Security options</h2>
+      <pre data-lang="javascript"><code>import { WebAuthn, TrustStore } from 'npm:webauthn-passkey';
+import { DenoKVStorage } from './DenoKVStorage.ts';
 
-      <pre data-lang="javascript"><code>// server.ts
-import {
-  WebAuthn,
-  MemoryStorage,
-  NodeAdapter,
-} from 'npm:webauthn-passkey';
-import { createServer } from 'node:http';
+const kv = await Deno.openKv();
 
 const wa = new WebAuthn({
   rpName: 'Liora Addo',
-  rpId: 'localhost',
-  origin: 'http://localhost:8000',
-  storage: new MemoryStorage(),
-});
+  rpId: 'example.com',
+  origin: 'https://example.com',
+  storage: new DenoKVStorage(kv),
 
-const handler = new NodeAdapter(wa, { basePath: '/api' }).handler();
-
-const server = createServer(async (req, res) => {
-  const handled = await handler(req, res);
-  if (handled !== false) return;
-
-  res.writeHead(404);
-  res.end('Not found');
-});
-
-server.listen(8000, () => {
-  console.log('→ http://localhost:8000');
+  userVerification: 'required',
+  counterPolicy: 'strict',
+  challengeBinding: 'cookie',
+  rateLimits: {
+    loginVerify: { windowMs: 60000, max: 5, keyBy: 'ip+username' },
+  },
+  attestation: 'direct',
+  trustStore: new TrustStore({ mode: 'auto' }),
+  hooks: {
+    onLoginSuccess: async (ctx) =&gt; console.info('login_ok', ctx),
+    onLoginFailure: async (ctx) =&gt; console.warn('login_fail', ctx.error.code),
+  },
 });</code></pre>
 
-      <h2 id="deno-kv">Deno KV storage</h2>
-      <p>
-        Deno has a built-in KV store that's perfect for WebAuthn data:
-      </p>
-
+      <h2 id="deno-kv">Deno KV storage with atomic consume</h2>
       <pre data-lang="javascript"><code>// DenoKVStorage.ts
-import { StorageAdapter } from 'npm:webauthn-passkey';
+import { StorageAdapter, Core } from 'npm:webauthn-passkey';
 
 export class DenoKVStorage extends StorageAdapter {
   constructor(kv: Deno.Kv) {
@@ -120,12 +93,14 @@ export class DenoKVStorage extends StorageAdapter {
     return user;
   }
 
-  async saveCredential({ username, credentialId, publicKey, counter }: any) {
+  async saveCredential({ username, credentialId, publicKey, counter, createdAt, aaguid }: any) {
     const user = await this.getUserByUsername(username);
     user.credentials.push({
       id: Array.from(credentialId),
       publicKey: Array.from(publicKey),
       counter,
+      createdAt: createdAt?.toISOString() || new Date().toISOString(),
+      aaguid,
     });
     await this.kv.set(['user', username], user);
   }
@@ -133,10 +108,11 @@ export class DenoKVStorage extends StorageAdapter {
   async updateCredentialCounter(username: string, credentialId: Buffer, counter: number) {
     const user = await this.getUserByUsername(username);
     if (!user) return;
-    const cred = user.credentials.find(
-      (c: any) => Buffer.from(c.id).equals(credentialId)
-    );
-    if (cred) cred.counter = counter;
+    const cred = user.credentials.find((c: any) =&gt; Buffer.from(c.id).equals(credentialId));
+    if (cred) {
+      cred.counter = counter;
+      cred.lastUsedAt = new Date().toISOString();
+    }
     await this.kv.set(['user', username], user);
   }
 
@@ -146,35 +122,60 @@ export class DenoKVStorage extends StorageAdapter {
   }
 
   async consumeChallenge(key: string) {
+    // Deno KV atomic delete via versionstamp check
     const res = await this.kv.get(['challenge', key]);
     if (!res.value) return null;
-    await this.kv.delete(['challenge', key]);
-    if (res.value.expiresAt < Date.now()) return null;
+
+    // Atomic — only one caller wins
+    const deleted = await this.kv.atomic()
+      .check({ key: ['challenge', key], versionstamp: res.versionstamp })
+      .delete(['challenge', key])
+      .commit();
+
+    if (!deleted.ok) return null;
+    if ((res.value as any).expiresAt &lt; Date.now()) return null;
     return res.value as any;
+  }
+
+  async listCredentials(username: string) {
+    const user = await this.getUserByUsername(username);
+    if (!user) return [];
+    return user.credentials.map((c: any) =&gt; ({
+      id: Core.base64url.encode(Buffer.from(c.id)),
+      createdAt: c.createdAt ? new Date(c.createdAt) : null,
+      lastUsedAt: c.lastUsedAt ? new Date(c.lastUsedAt) : null,
+      deviceName: c.deviceName || null,
+      backupEligible: !!c.backupEligible,
+      backupState: !!c.backupState,
+      aaguid: c.aaguid || null,
+    }));
+  }
+
+  async removeCredential(username: string, credentialId: Buffer) {
+    const user = await this.getUserByUsername(username);
+    if (!user) return false;
+    const before = user.credentials.length;
+    user.credentials = user.credentials.filter((c: any) =&gt; !Buffer.from(c.id).equals(credentialId));
+    await this.kv.set(['user', username], user);
+    return user.credentials.length &lt; before;
+  }
+
+  async renameCredential(username: string, credentialId: Buffer, name: string) {
+    const user = await this.getUserByUsername(username);
+    if (!user) return false;
+    let found = false;
+    for (const c of user.credentials) {
+      if (Buffer.from(c.id).equals(credentialId)) {
+        c.deviceName = name;
+        found = true;
+      }
+    }
+    if (found) await this.kv.set(['user', username], user);
+    return found;
   }
 }</code></pre>
 
-      <p>Use it:</p>
-
-      <pre data-lang="javascript"><code>import { WebAuthn, HonoAdapter } from 'npm:webauthn-passkey';
-import { Hono } from 'npm:hono';
-import { DenoKVStorage } from './DenoKVStorage.ts';
-
-const kv = await Deno.openKv();
-const app = new Hono();
-
-const wa = new WebAuthn({
-  rpName: 'Liora Addo',
-  rpId: 'localhost',
-  origin: 'http://localhost:8000',
-  storage: new DenoKVStorage(kv),
-});
-
-new HonoAdapter(wa).mount(app, '/api');
-Deno.serve({ port: 8000 }, app.fetch);</code></pre>
-
       <h2 id="deploy">Deploy to Deno Deploy</h2>
-
       <pre data-lang="bash"><code>deployctl deploy --project=passkey-auth server.ts</code></pre>
 
       <p>
@@ -200,7 +201,6 @@ Deno.serve({ port: 8000 }, app.fetch);</code></pre>
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>

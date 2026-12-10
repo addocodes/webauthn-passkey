@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Preact — webauthn-passkey</title>
-  <meta name="description" content="Use webauthn-passkey with Preact. 3 KB React alternative with the same API." />
+  <meta name="description" content="Use webauthn-passkey with Preact. 3 KB React alternative, works with the React wrapper via preact/compat." />
   <link rel="stylesheet" href="../assets/style.css" />
 </head>
 <body>
@@ -20,10 +20,9 @@
 
       <h1>Preact</h1>
       <p class="lead">
-        Preact is a 3 KB alternative to React with the same modern API.
-        Everything from the <a href="react.html">React page</a> works —
-        just import from <code>preact/hooks</code> instead of
-        <code>react</code>.
+        Preact is a 3 KB alternative to React with the same modern API. It
+        works directly with the React wrapper via <code>preact/compat</code>
+        — no separate package needed.
       </p>
 
       <h2 id="install">Installation</h2>
@@ -31,120 +30,97 @@
 # or if starting fresh
 npm create vite@latest my-app -- --template preact</code></pre>
 
-      <h2 id="hook">The <code>usePasskey</code> hook</h2>
+      <h2 id="preact-compat">Using the React wrapper</h2>
+      <p>
+        Configure Preact's aliasing so that <code>import from 'react'</code>
+        resolves to <code>preact/compat</code> (Vite does this automatically
+        with the <code>preact</code> preset):
+      </p>
 
-      <pre data-lang="javascript"><code>// src/hooks/usePasskey.js
-import { useMemo, useState, useCallback } from 'preact/hooks';
+      <pre data-lang="javascript"><code>// vite.config.js
+import { defineConfig } from 'vite';
+import preact from '@preact/preset-vite';
+
+export default defineConfig({
+  plugins: [preact()],
+});</code></pre>
+
+      <p>Then use the React wrapper normally:</p>
+
+      <pre data-lang="jsx"><code>import { usePasskey } from 'webauthn-passkey/react';
+
+export function Login() {
+  const { register, login, loading } = usePasskey({
+    endpoints: {
+      registerOptions: (u) =&gt; `/api/register/options?username=${u}`,
+      registerVerify: () =&gt; '/api/register/verify',
+      loginOptions: (u) =&gt; `/api/login/options?username=${u}`,
+      loginVerify: () =&gt; '/api/login/verify',
+    },
+  });
+
+  return (
+    &lt;div&gt;
+      &lt;button onClick={() =&gt; register('liora', 'Liora Addo')} disabled={loading}&gt;
+        Create Passkey
+      &lt;/button&gt;
+      &lt;button onClick={() =&gt; login('liora')} disabled={loading}&gt;
+        Sign In
+      &lt;/button&gt;
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+      <h2 id="without-compat">Using the base class directly</h2>
+      <p>
+        If you'd rather avoid <code>preact/compat</code>, use the base
+        <code>WebAuthnClient</code> with Preact hooks:
+      </p>
+
+      <pre data-lang="jsx"><code>import { useMemo, useState, useCallback } from 'preact/hooks';
 import { WebAuthnClient } from 'webauthn-passkey/frontend';
 
-export function usePasskey() {
+export function usePasskey({ endpoints }) {
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-
-  const client = useMemo(
-    () =&gt; new WebAuthnClient({
-      endpoints: {
-        registerOptions: (u) =&gt;
-          `/api/register/options?username=${encodeURIComponent(u)}`,
-        registerVerify: () =&gt; '/api/register/verify',
-        loginOptions: (u) =&gt;
-          `/api/login/options?username=${encodeURIComponent(u)}`,
-        loginVerify: () =&gt; '/api/login/verify',
-      },
-    }),
-    []
-  );
+  const client = useMemo(() =&gt; new WebAuthnClient({ endpoints }), []);
 
   const register = useCallback(async (username, displayName = 'Liora Addo') =&gt; {
     setLoading(true);
-    setError(null);
-    try {
-      return await client.register(username, displayName);
-    } catch (e) {
-      setError(e.message);
-      throw e;
-    } finally {
-      setLoading(false);
-    }
+    try { return await client.register(username, displayName); }
+    finally { setLoading(false); }
   }, [client]);
 
   const login = useCallback(async (username) =&gt; {
     setLoading(true);
-    setError(null);
-    try {
-      return await client.login(username);
-    } catch (e) {
-      setError(e.message);
-      throw e;
-    } finally {
-      setLoading(false);
-    }
+    try { return await client.login(username); }
+    finally { setLoading(false); }
   }, [client]);
 
-  return { register, login, loading, error };
+  return { client, register, login, loading };
 }</code></pre>
 
-      <h2 id="component">Login component</h2>
+      <h2 id="conditional-ui">Conditional UI</h2>
+      <p>
+        The conditional mediation wrapper works identically — just import
+        from <code>webauthn-passkey/react</code> (which Preact's compat layer
+        resolves correctly):
+      </p>
 
-      <pre data-lang="javascript"><code>// src/components/Login.jsx
-import { useState } from 'preact/hooks';
-import { usePasskey } from '../hooks/usePasskey';
+      <pre data-lang="jsx"><code>import { usePasskey, useConditionalMediation } from 'webauthn-passkey/react';
 
-export function Login() {
-  const [username, setUsername] = useState('liora');
-  const [status, setStatus] = useState('');
-  const { register, login, loading } = usePasskey();
+export function LoginWithAutofill() {
+  const { client } = usePasskey({ endpoints: { /* ... */ } });
 
-  async function handleRegister() {
-    setStatus('Waiting for biometric prompt…');
-    try {
-      await register(username, 'Liora Addo');
-      setStatus(`✅ Passkey created for "${username}".`);
-    } catch (e) {
-      setStatus(
-        e.name === 'NotAllowedError'
-          ? 'Registration cancelled.'
-          : `❌ ${e.message}`
-      );
-    }
-  }
-
-  async function handleLogin() {
-    setStatus('Waiting for biometric prompt…');
-    try {
-      await login(username);
-      setStatus('✅ Welcome back, Liora Addo!');
-    } catch (e) {
-      setStatus(
-        e.name === 'NotAllowedError'
-          ? 'Login cancelled.'
-          : `❌ ${e.message}`
-      );
-    }
-  }
+  const { ref, supported, listening } = useConditionalMediation({
+    client,
+    onCredential: (result) =&gt; console.log('Welcome,', result.username),
+    onError: (err) =&gt; console.error(err),
+  });
 
   return (
-    &lt;div class="login-card"&gt;
-      &lt;h1&gt;Passkey Auth&lt;/h1&gt;
-
-      &lt;input
-        type="text"
-        value={username}
-        onInput={(e) =&gt; setUsername(e.currentTarget.value)}
-        placeholder="liora"
-        autocomplete="username webauthn"
-        disabled={loading}
-      /&gt;
-
-      &lt;button onClick={handleRegister} disabled={loading}&gt;
-        {loading ? 'Waiting…' : 'Create Passkey'}
-      &lt;/button&gt;
-
-      &lt;button onClick={handleLogin} disabled={loading}&gt;
-        {loading ? 'Waiting…' : 'Sign In'}
-      &lt;/button&gt;
-
-      {status &amp;&amp; &lt;p class="status"&gt;{status}&lt;/p&gt;}
+    &lt;div&gt;
+      &lt;input ref={ref} type="text" autocomplete="username webauthn" /&gt;
+      {supported &amp;&amp; listening &amp;&amp; &lt;p&gt;Autofill active&lt;/p&gt;}
     &lt;/div&gt;
   );
 }</code></pre>
@@ -165,7 +141,6 @@ export function Login() {
       </footer>
     </div>
   </main>
-
   <script src="../assets/highlight.js"></script>
   <script src="../assets/script.js"></script>
 </body>
